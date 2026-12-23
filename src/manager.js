@@ -1,0 +1,160 @@
+import fs from 'node:fs'
+import { join, dirname, relative, sep, resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+import { atomic, directory, readFile, digest, locked } from './shadow.js'
+import { bundle, paths, marketData, marketFile, json } from './bundle.js'
+import { merge, strip } from './config.js'
+
+function ensurePath(home,dir) {
+  let path = home
+  for (const part of relative(home,dir).split(sep)) {
+    if (!part || part === '..') throw Error('Invalid managed directory')
+    path = join(path,part)
+    if (!fs.existsSync(path)) directory(path)
+    else if (!fs.lstatSync(path).isDirectory()) throw Error('Unsafe managed directory')
+  }
+}
+const read = path => fs.existsSync(path) ? readFile(path).toString() : ''
+function compare(path,value) {
+  return fs.existsSync(path) && readFile(path).equals(value)
+}
+function filesFor(home,b) {
+  const {market,plugin,cache} = paths(home)
+  const files = new Map([[join(market,marketFile),marketData()]])
+  for (const root of [plugin,cache]) for (const [key,data] of b.files) files.set(join(root,key),data)
+  return files
+}
+function snapshot(home,files) {
+  return Object.fromEntries([...files].map(([path,data])=>[relative(home,path),digest(data)]))
+}
+function checkTree(home,files,previous) {
+  function checkChildren(dir) {
+    if (!fs.existsSync(dir)) return
+    if (!fs.lstatSync(dir).isDirectory()) throw Error('Unsafe plugin directory')
+    for (const key of fs.readdirSync(dir)) {
+      const path = join(dir,key)
+      if (files.has(path)) continue
+      if (![...files.keys()].some(file=>file.startsWith(path+sep))) throw Error('Unexpected plugin file. Refusing to trust altered bundle.')
+      checkChildren(path)
+    }
+  }
+  for (const [path,data] of files) {
+    let d = dirname(path)
+    while (d !== home) {
+      if (fs.existsSync(d) && !fs.lstatSync(d).isDirectory()) throw Error('Unsafe parent directory')
+      d = dirname(d)
+    }
+    if (fs.existsSync(path) && !compare(path,data) && previous?.[relative(home,path)] !== digest(readFile(path)))
+      throw Error('Refusing to overwrite a modified or unowned plugin file')
+  }
+  const {plugin,cache} = paths(home)
+  checkChildren(plugin)
+  checkChildren(cache)
+}
+export function manage(dir,{remove=false,dryRun=false,purge=false}={}) {
+  const home = resolve(dir)
+  const {base,cache,market} = paths(home)
+  const config = join(home,'config.toml'), receipt = join(base,'installed.json')
+  const b = bundle(home), files = filesFor(home,b)
+  function work() {
+    const before = read(config)
+    const after = remove ? strip(before) : merge(before,home,b)
+    const previous = JSON.parse(read(receipt) || 'null')
+    if (!remove || previous) checkTree(home,files,previous)
+    const tracked = snapshot(home,files)
+    const changed = before !== after || (remove ? !!previous ||
+      (purge && ['state','shadow'].some(key=>fs.existsSync(join(base,key)))) :
+      !previous || [...files].some(([path,data])=>!compare(path,data)))
+    const result = {home,changed,dryRun,action:remove?'uninstall':'install',cache,market}
+    if (dryRun) return result
+    if (before !== after && fs.existsSync(config)) {
+      result.backup = config+'.live-compact-'+randomUUID()+'.bak'
+      atomic(result.backup,before)
+    }
+    if (!remove) {
+      for (const [path,data] of files) {
+        ensurePath(home,dirname(path))
+        if (!compare(path,data)) atomic(path,data)
+      }
+      directory(join(base,'shadow'))
+      if (changed) atomic(receipt,json(tracked))
+    }
+    if (before !== after) {
+      if (read(config) !== before) throw Error('Concurrent configuration edit detected')
+      atomic(config,after)
+    }
+    if (remove) {
+      if (previous) {
+        for (const path of files.keys()) {
+          if (previous[relative(home,path)] && fs.existsSync(path)) fs.unlinkSync(path)
+          let d = dirname(path)
+          while (d.startsWith(market+sep) || d === market || d.startsWith(cache+sep) || d === cache) {
+            try { fs.rmdirSync(d) } catch { break }
+            d = dirname(d)
+          }
+        }
+        fs.unlinkSync(receipt)
+      }
+      if (purge) for (const key of ['shadow','state']) {
+        const d = join(base,key)
+        if (fs.existsSync(d) && fs.lstatSync(d).isDirectory()) fs.rmSync(d,{recursive:true})
+      }
+    }
+    return result
+  }
+  if (dryRun) return work()
+  fs.mkdirSync(home,{recursive:true,mode:0o700})
+  return locked(directory(base),work)
+}
+const macBinaries = [
+  '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
+  '/Applications/Codex.app/Contents/Resources/codex'
+]
+function codexVersion(home, {platform=process.platform, candidates=macBinaries} = {}) {
+  const probe = bin => spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000,env:{...process.env,CODEX_HOME:home}})
+  const explicit = process.env.CODEX_BIN
+  const version = probe(explicit || (platform === 'win32' ? 'codex.exe' : 'codex'))
+  if (explicit || platform !== 'darwin' || version.error?.code !== 'ENOENT') return version
+  for (const path of candidates) {
+    try {
+      if (!fs.statSync(path).isFile()) continue
+      fs.accessSync(path,fs.constants.X_OK)
+    } catch { continue }
+    const app = probe(path)
+    if (app.status === 0) return app
+  }
+  return version
+}
+export function doctor(dir, discovery) {
+  const home = resolve(dir)
+  const b = bundle(home)
+  const version = codexVersion(home,discovery)
+  const checks = { binary:version.status===0, authPresent:fs.existsSync(join(home,'auth.json')),
+    config:false, bundle:false, mcp:false, privateShadow:false }
+  try {
+    const text = read(join(home,'config.toml'))
+    checks.config = text === merge(text,home,b)
+    const files = filesFor(home,b)
+    checkTree(home,files)
+    checks.bundle = [...files].every(([path,data])=>compare(path,data))
+    const dir = join(paths(home).base,'shadow')
+    const st = fs.lstatSync(dir)
+    checks.privateShadow = st.isDirectory() && (process.platform==='win32'
+      ? spawnSync(join(process.env.SystemRoot || 'C:\\Windows','System32','icacls.exe'),[dir,'/verify']).status===0 : (st.mode & 0o777)===0o700)
+    if (checks.bundle) {
+      const messages = [
+        {id:0,method:'server/discover',params:{}},
+        {id:1,method:'initialize',params:{protocolVersion:'2025-06-18',clientInfo:{name:'doctor',version:'1'},capabilities:{}}},
+        {method:'notifications/initialized'},{id:2,method:'tools/list',params:{}}
+      ]
+      const input = messages.map(m=>JSON.stringify({jsonrpc:'2.0',...m})).join('\n')+'\n'
+      const proc = spawnSync(b.server.command,b.server.args,{input,encoding:'utf8',timeout:5000,env:{...process.env,CODEX_HOME:home}})
+      const replies = proc.stdout.trim().split('\n').map(l=>JSON.parse(l))
+      checks.mcp = proc.status===0 && replies[0].id===0 && JSON.stringify(replies[0].result)==='{}' &&
+        replies[1].result.serverInfo.name==='live_compact' &&
+        replies[2].result.tools.some(t=>t.name==='live_compact_context')
+    }
+  } catch { /* leave missing checks false */ }
+  return {home,version:version.stdout?.trim(),checks,ok:Object.values(checks).every(Boolean)}
+}

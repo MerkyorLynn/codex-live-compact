@@ -1,0 +1,205 @@
+import fs from 'node:fs'
+import { join, resolve } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+
+export const CAP = 256 * 1024 ** 2
+export const digest = data => createHash('sha256').update(data).digest('hex')
+const win = process.platform === 'win32'
+const pairName = /^(ingress|compact|fold)-([0-9a-f]{32})\.(txt|json)$/
+const valid = s => typeof s === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(s) &&
+  !/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s)
+export function session(s) {
+  if (!valid(s)) throw Error('Invalid session')
+  return s
+}
+let sid
+function secure(path, directory) {
+  if (!win) return fs.chmodSync(path, directory ? 0o700 : 0o600)
+  sid ??= execFileSync(join(process.env.SystemRoot || 'C:\\Windows','System32','whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' }).match(/S-1-[0-9-]+/i)?.[0]
+  if (!sid) throw Error('Windows SID unavailable')
+  execFileSync(join(process.env.SystemRoot || 'C:\\Windows','System32','icacls.exe'), [path, '/inheritance:r', '/grant:r',
+    '*' + sid + ':' + (directory ? '(OI)(CI)' : '') + 'F'], { stdio: 'pipe' })
+}
+export function directory(path) {
+  try { fs.mkdirSync(path, { mode: 0o700 }) } catch (e) { if (e.code !== 'EEXIST') throw e }
+  const s = fs.lstatSync(path)
+  if (!s.isDirectory() || s.isSymbolicLink()) throw Error('Unsafe directory')
+  secure(path, true)
+  return path
+}
+export function regular(path) {
+  const st = fs.lstatSync(path)
+  if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1) throw Error('Unsafe file')
+  return st
+}
+export function readFile(path, max = CAP, headerOnly = false) {
+  const st = regular(path)
+  if (!headerOnly && st.size > max) throw Error('Over budget')
+  const fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
+  try {
+    const opened = fs.fstatSync(fd)
+    if (opened.dev !== st.dev || opened.ino !== st.ino || opened.nlink !== 1) throw Error('File changed')
+    if (headerOnly) {
+      const buffer = Buffer.alloc(Math.min(opened.size,max))
+      const n = fs.readSync(fd,buffer,0,buffer.length,0)
+      const newline = buffer.indexOf(10)
+      if (newline < 0 && opened.size > n) throw Error('Oversized header')
+      return buffer.subarray(0,newline < 0 ? n : newline)
+    }
+    return fs.readFileSync(fd)
+  } finally { fs.closeSync(fd) }
+}
+export function atomic(file, data) {
+  const tmp = file + '.' + randomUUID() + '.tmp'
+  try {
+    fs.writeFileSync(tmp, data, { mode: 0o600, flag: 'wx' })
+    secure(tmp, false)
+    fs.renameSync(tmp, file)
+  } finally { fs.rmSync(tmp, { force: true }) }
+}
+const delay = new Int32Array(new SharedArrayBuffer(4))
+// Only reap the same dead owner's nonce, under a separate exclusive claim.
+// A delayed contender cannot unlink the next writer's lock.
+function recover(lock) {
+  let owner
+  try { owner = readFile(lock,128).toString() } catch { return }
+  if (!/^[1-9]\d*:[a-f0-9-]{36}$/.test(owner)) return
+  try { process.kill(Number(owner.split(':')[0]),0); return }
+  catch (e) { if (e.code !== 'ESRCH') return }
+  const claim = lock+'.reap'
+  try { fs.writeFileSync(claim,'',{flag:'wx',mode:0o600}) } catch { return }
+  try {
+    if (readFile(lock,128).toString() === owner) fs.unlinkSync(lock)
+  } catch { /* another contender recovered it */ }
+  finally { fs.unlinkSync(claim) }
+}
+export function locked(base, fn) {
+  const lock = join(base, '.lock')
+  const until = Date.now() + 5000
+  for (;;) {
+    try { fs.writeFileSync(lock, process.pid+":"+randomUUID(), { mode: 0o600, flag: 'wx' }); break }
+    catch (e) {
+      if (e.code !== 'EEXIST' || Date.now() > until) throw Error('Vault busy or inaccessible')
+      recover(lock)
+      Atomics.wait(delay, 0, 0, 15)
+    }
+  }
+  try { return fn() } finally { fs.unlinkSync(lock) }
+}
+export function root(home) {
+  return directory(join(resolve(home), 'live-compact'))
+}
+export function state(home, id, change) {
+  const base = directory(join(root(home), 'state'))
+  const file = join(base, session(id) + '.json')
+  return locked(base, () => {
+    const s = fs.existsSync(file) ? JSON.parse(readFile(file, 1024 ** 2)) : {}
+    if (change) { change(s); atomic(file, JSON.stringify(s)) }
+    return s
+  })
+}
+export const targetId = kind => kind + ':' + randomUUID().replaceAll('-', '')
+function filename(dir, target) {
+  if (typeof target !== 'string' || !/^(ingress|compact|fold):[a-f0-9]{32}$/.test(target)) throw Error('Invalid target')
+  return join(dir, target.replace(':', '-'))
+}
+function inventory(base) {
+  const pairs = new Map()
+  let bytes = 0
+  for (const name of fs.readdirSync(base)) {
+    if (name === '.lock' || name === '.lock.reap') continue
+    const dir = join(base, session(name))
+    if (!fs.lstatSync(dir).isDirectory()) throw Error('Unsafe session directory')
+    for (const item of fs.readdirSync(dir)) {
+      const path = join(dir, item)
+      const st = regular(path)
+      if (/^(?:ingress|compact|fold)-[a-f0-9]{32}\.(?:txt|json)\.[a-f0-9-]{36}\.tmp$/.test(item)) {
+        fs.unlinkSync(path)
+        continue
+      }
+      bytes += st.size
+      const m = item.match(pairName)
+      if (!m) continue
+      const key = path.slice(0, path.lastIndexOf('.'))
+      let pair = pairs.get(key) || { id: name, target: m[1] + ':' + m[2], size: 0, used: 0 }
+      pair[m[3]] = path
+      pair.size += st.size
+      if (m[3] === 'json') pair.used = st.mtimeMs
+      pairs.set(key, pair)
+    }
+  }
+  return { pairs: [...pairs.values()].sort((a,b) => a.used - b.used), bytes }
+}
+export function vault(home, id, cap = CAP) {
+  const base = directory(join(root(home), 'shadow'))
+  const dir = directory(join(base, session(id)))
+  if (!Number.isSafeInteger(cap) || cap <= 0 || cap > CAP) throw Error('Invalid budget')
+  function put(target, data, info = {}) {
+    const f = filename(dir, target)
+    const body = Buffer.isBuffer(data) ? data : Buffer.from(data)
+    const meta = { ...info, id, target, bytes: body.length, sha256: digest(body), created: Date.now() }
+    const json = JSON.stringify(meta)
+    const size = body.length + Buffer.byteLength(json)
+    if (size > cap) throw Error('Over budget')
+    return locked(base, () => {
+      if (fs.existsSync(f + '.json') || fs.existsSync(f + '.txt')) throw Error('Duplicate target')
+      const { pairs, bytes } = inventory(base)
+      let needed = bytes + size - cap
+      const victims = []
+      for (const pair of pairs) {
+        if (needed <= 0) break
+        victims.push(pair)
+        needed -= pair.size
+      }
+      if (needed > 0) throw Error('Insufficient reclaimable space')
+      // Hold the reservation through publication. Metadata commits the pair.
+      for (const p of victims) {
+        if (p.json) fs.unlinkSync(p.json)
+        if (p.txt) fs.unlinkSync(p.txt)
+      }
+      atomic(f + '.txt', body)
+      try { atomic(f + '.json', json) }
+      catch (e) { fs.unlinkSync(f + '.txt'); throw e }
+      return meta
+    })
+  }
+  function get(target, touch = true) {
+    const f = filename(dir, target)
+    return locked(base, () => {
+      if (!fs.lstatSync(dir).isDirectory()) throw Error('Unsafe directory')
+      const meta = JSON.parse(readFile(f + '.json'))
+      const body = readFile(f + '.txt')
+      if (meta.id !== id || meta.target !== target || meta.bytes !== body.length ||
+          meta.sha256 !== digest(body)) throw Error('Integrity failure')
+      if (touch) fs.utimesSync(f + '.json', new Date(), new Date())
+      return { meta, body }
+    })
+  }
+  function list() {
+    return locked(base, () => {
+      if (!fs.lstatSync(dir).isDirectory()) throw Error('Unsafe directory')
+      return fs.readdirSync(dir).filter(s => pairName.test(s) && s.endsWith('.json'))
+        .map(s => JSON.parse(readFile(join(dir, s))))
+        .filter(m => m.id === id && filename(dir, m.target))
+        .sort((a,b) => b.created - a.created)
+    })
+  }
+  return { put, get, list, dir }
+}
+export function stats(home, only) {
+  if (only !== undefined) session(only)
+  const base = directory(join(root(home), 'shadow'))
+  const { pairs, bytes } = locked(base, () => inventory(base))
+  const ids = only ? [only] : [...new Set([...pairs.map(p => p.id),
+    ...fs.readdirSync(directory(join(root(home), 'state'))).filter(n => n.endsWith('.json')).map(n => n.slice(0,-5))])]
+  const sessions = ids.map(id => {
+    const s = state(home, id)
+    const net = (s.raw || 0) - (s.inline || 0)
+    return { session: id, retained: pairs.filter(p => p.id === id && p.json && p.txt).length,
+      archivedOutputs: s.archived || 0, rawBytes: s.raw || 0, inlineBytes: s.inline || 0,
+      savedBytes: net, estimatedTokensSaved: Math.floor(net / 4), compactions: s.compactions || 0,
+      checkpoints: s.folds || 0, recallHits: s.hits || 0, notices: s.notices || 0 }
+  })
+  return { budget: CAP, vaultBytes: bytes, sessions }
+}

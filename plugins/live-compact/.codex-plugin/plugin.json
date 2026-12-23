@@ -1,0 +1,19 @@
+{
+  "name": "live-compact",
+  "version": "0.1.0",
+  "description": "Live Compact × Penro Loop. Local, line-addressable recall for tool output and native compaction.",
+  "license": "MIT AND Apache-2.0",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Live Compact",
+    "shortDescription": "Recall exact lines from archived logs and checkpoints",
+    "longDescription": "Keep diagnostic previews close and retrieve full results from a private session vault.",
+    "developerName": "Merkyor",
+    "category": "Developer Tools",
+    "capabilities": ["Read", "Write"],
+    "brandColor": "#007E73",
+    "composerIcon": "./assets/composer-icon.svg",
+    "logo": "./assets/logo.svg",
+    "defaultPrompt": ["Find a diagnostic in my archived tool output"]
+  }
+}

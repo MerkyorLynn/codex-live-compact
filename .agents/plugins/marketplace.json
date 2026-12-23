@@ -1,0 +1,10 @@
+{
+  "name": "live-compact",
+  "interface": { "displayName": "Live Compact" },
+  "plugins": [{
+    "name": "live-compact",
+    "source": { "source": "local", "path": "./plugins/live-compact" },
+    "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+    "category": "Developer Tools"
+  }]
+}

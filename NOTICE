@@ -1,0 +1,9 @@
+Codex Live Compact 0.1.0 (c) 2026 Merkyor. MIT, see LICENSE.
+https://github.com/MerkyorLynn/codex-live-compact
+
+The expected-value policy in src/penro-policy.js adapts Penro Loop 1.1.0
+by Xiangjin Xie (向近), https://github.com/muzhi-xie/penro-loop
+Penro Loop: The Endless Ascent Inside a Finite Context Window, arXiv:2612.27532.
+Distributed under Apache License 2.0, see LICENSE-PENRO.
+Changes include cache-cost assumptions, session feedback, diagnostic selection,
+native compaction indexing, and local hook and MCP integration.

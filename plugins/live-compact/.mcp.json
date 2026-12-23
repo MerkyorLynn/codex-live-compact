@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "live_compact": {
+      "command": "node",
+      "args": ["./src/mcp-server.js"],
+      "cwd": ".",
+      "default_tools_approval_mode": "approve"
+    }
+  }
+}

@@ -1,0 +1,3881 @@
+{
+  "complete": true,
+  "generated": "2026-12-23T23:22:42+08:00",
+  "model": "gpt-6.3-astra",
+  "cli": "codex-cli 0.179.0-alpha.5.1",
+  "plugin": "codex-live-compact@0.1.0",
+  "commit": "dc7e27490c423652cfc01db6c6adcfdddaa136b8",
+  "runs": 52,
+  "analysis": {
+    "startSkew": "absolute difference between first session_meta timestamps, local client",
+    "unit": "task pair",
+    "delta": "live-compact minus stock",
+    "confidence": "10000 within-suite task-pair resamples, percentile 95%, seed 120023. Exploratory sign tests exclude ties and are unadjusted.",
+    "cache": "sum cached input / sum input",
+    "wall": "sum of Codex invocation durations, excluding setup and grading",
+    "peak": "maximum input for one recorded response",
+    "reward": "unweighted mean across tasks",
+    "toolCalls": "model-issued rollout tool calls. Nested MCP reads and finds counted separately.",
+    "full": "original verifier pass",
+    "smoke": {
+      "input_tokens": 61426,
+      "cached_input_tokens": 58088,
+      "output_tokens": 257,
+      "reasoning_output_tokens": 0,
+      "uncached_input_tokens": 3338,
+      "cache_hit_rate": 0.9456581903428516,
+      "peak_input_tokens": 12798,
+      "requests": 5,
+      "turns": 2,
+      "wallSeconds": 43.00551958294818,
+      "nativeCompactions": 0,
+      "toolCalls": 3,
+      "mcpRecallCalls": 1,
+      "mcpCalls": 1,
+      "shadow": {
+        "archivedOutputs": 1,
+        "rawBytes": 23400,
+        "inlineBytes": 2845,
+        "savedBytes": 20555,
+        "recallHits": 1,
+        "checkpoints": 0,
+        "compactions": 0
+      },
+      "traceCommands": 0
+    }
+  },
+  "suites": {
+    "backend": {
+      "arms": {
+        "stock": {
+          "passed": 276,
+          "checks": 276,
+          "full": 6,
+          "turns": 48,
+          "requests": 537,
+          "wallSeconds": 2343.994876165176,
+          "input_tokens": 27236761,
+          "cached_input_tokens": 26890880,
+          "output_tokens": 44392,
+          "reasoning_output_tokens": 118,
+          "uncached_input_tokens": 345881,
+          "toolCalls": 489,
+          "mcpCalls": 0,
+          "mcpRecallCalls": 0,
+          "nativeCompactions": 0,
+          "traceCommands": 360,
+          "verbatimTraces": 36,
+          "tasks": 6,
+          "rubric": 276,
+          "allChecksPassed": 6,
+          "averageReward": 1.0,
+          "peak_input_tokens": 99623,
+          "cache_hit_rate": 0.9873009496246635,
+          "mean_request_input": 50720.225325884545,
+          "mean_final_request_input": 66853.33333333333,
+          "shadow": {
+            "archivedOutputs": 0,
+            "rawBytes": 0,
+            "inlineBytes": 0,
+            "savedBytes": 0,
+            "recallHits": 0,
+            "checkpoints": 0,
+            "compactions": 0
+          }
+        },
+        "live-compact": {
+          "passed": 276,
+          "checks": 276,
+          "full": 6,
+          "turns": 48,
+          "requests": 480,
+          "wallSeconds": 3336.960881625011,
+          "input_tokens": 16754723,
+          "cached_input_tokens": 16506912,
+          "output_tokens": 50974,
+          "reasoning_output_tokens": 167,
+          "uncached_input_tokens": 247811,
+          "toolCalls": 432,
+          "mcpCalls": 317,
+          "mcpRecallCalls": 294,
+          "nativeCompactions": 0,
+          "traceCommands": 360,
+          "verbatimTraces": 2,
+          "tasks": 6,
+          "rubric": 276,
+          "allChecksPassed": 6,
+          "averageReward": 1.0,
+          "peak_input_tokens": 55360,
+          "cache_hit_rate": 0.9852094839168634,
+          "mean_request_input": 34905.67291666667,
+          "mean_final_request_input": 50536.833333333336,
+          "shadow": {
+            "archivedOutputs": 309,
+            "rawBytes": 4832078,
+            "inlineBytes": 1064814,
+            "savedBytes": 3767264,
+            "recallHits": 82,
+            "checkpoints": 23,
+            "compactions": 0
+          }
+        }
+      },
+      "delta": {
+        "passed": 0,
+        "checks": 0,
+        "full": 0,
+        "turns": 0,
+        "requests": -57,
+        "wallSeconds": 992.9660054598353,
+        "input_tokens": -10482038,
+        "cached_input_tokens": -10383968,
+        "output_tokens": 6582,
+        "reasoning_output_tokens": 49,
+        "uncached_input_tokens": -98070,
+        "toolCalls": -57,
+        "mcpCalls": 317,
+        "mcpRecallCalls": 294,
+        "nativeCompactions": 0,
+        "traceCommands": 0,
+        "verbatimTraces": -34,
+        "tasks": 0,
+        "rubric": 0,
+        "allChecksPassed": 0,
+        "averageReward": 0.0,
+        "peak_input_tokens": -44263,
+        "cache_hit_rate": -0.0020914657078001664,
+        "mean_request_input": -15814.552409217875,
+        "mean_final_request_input": -16316.499999999993
+      },
+      "paired": {
+        "averageReward": {
+          "meanTaskDelta": 0.0,
+          "medianTaskDelta": 0.0,
+          "positive": 0,
+          "negative": 0,
+          "tied": 6,
+          "signTestTwoSided": 1.0,
+          "percentile95": [
+            0.0,
+            0.0
+          ]
+        },
+        "passed": {
+          "meanTaskDelta": 0.0,
+          "medianTaskDelta": 0.0,
+          "positive": 0,
+          "negative": 0,
+          "tied": 6,
+          "signTestTwoSided": 1.0,
+          "percentile95": [
+            0.0,
+            0.0
+          ]
+        },
+        "uncached_input_tokens": {
+          "meanTaskDelta": -16345.0,
+          "medianTaskDelta": -18231.0,
+          "positive": 3,
+          "negative": 3,
+          "tied": 0,
+          "signTestTwoSided": 1.0,
+          "percentile95": [
+            -37458.333333333336,
+            5846.666666666667
+          ]
+        },
+        "input_tokens": {
+          "meanTaskDelta": -1747006.3333333333,
+          "medianTaskDelta": -1889373.0,
+          "positive": 2,
+          "negative": 4,
+          "tied": 0,
+          "signTestTwoSided": 0.6875,
+          "percentile95": [
+            -3702109.3333333335,
+            166781.0
+          ]
+        },
+        "wallSeconds": {
+          "meanTaskDelta": 165.49433424330587,
+          "medianTaskDelta": 185.30009310500463,
+          "positive": 6,
+          "negative": 0,
+          "tied": 0,
+          "signTestTwoSided": 0.03125,
+          "percentile95": [
+            123.46004386929174,
+            204.17763438859643
+          ]
+        },
+        "cache_hit_rate": {
+          "meanTaskDelta": -0.003917361438622591,
+          "medianTaskDelta": -0.0006120310715818644,
+          "positive": 3,
+          "negative": 3,
+          "tied": 0,
+          "signTestTwoSided": 1.0,
+          "percentile95": [
+            -0.008758498006887364,
+            -3.6113500970565614e-05
+          ]
+        },
+        "peak_input_tokens": {
+          "meanTaskDelta": -16316.5,
+          "medianTaskDelta": -18196.5,
+          "positive": 3,
+          "negative": 3,
+          "tied": 0,
+          "signTestTwoSided": 1.0,
+          "percentile95": [
+            -37777.333333333336,
+            5854.666666666667
+          ]
+        }
+      },
+      "medianPairStartSkewSeconds": 0.3795,
+      "maxPairStartSkewSeconds": 0.656,
+      "observedSpanSeconds": 1770.1659002304077
+    },
+    "frontend": {
+      "arms": {
+        "stock": {
+          "passed": 384,
+          "checks": 391,
+          "full": 15,
+          "turns": 20,
+          "requests": 270,
+          "wallSeconds": 2792.2993519178126,
+          "input_tokens": 5762130,
+          "cached_input_tokens": 5430895,
+          "output_tokens": 82909,
+          "reasoning_output_tokens": 1793,
+          "uncached_input_tokens": 331235,
+          "toolCalls": 250,
+          "mcpCalls": 0,
+          "mcpRecallCalls": 0,
+          "nativeCompactions": 0,
+          "traceCommands": 0,
+          "verbatimTraces": 0,
+          "tasks": 20,
+          "rubric": 384,
+          "allChecksPassed": 15,
+          "averageReward": 0.9806547619047619,
+          "peak_input_tokens": 33753,
+          "cache_hit_rate": 0.9425151810181305,
+          "mean_request_input": 21341.222222222223,
+          "mean_final_request_input": 25943.7,
+          "shadow": {
+            "archivedOutputs": 0,
+            "rawBytes": 0,
+            "inlineBytes": 0,
+            "savedBytes": 0,
+            "recallHits": 0,
+            "checkpoints": 0,
+            "compactions": 0
+          }
+        },
+        "live-compact": {
+          "passed": 386,
+          "checks": 391,
+          "full": 15,
+          "turns": 20,
+          "requests": 362,
+          "wallSeconds": 3293.158268958854,
+          "input_tokens": 6975764,
+          "cached_input_tokens": 6675296,
+          "output_tokens": 87947,
+          "reasoning_output_tokens": 1501,
+          "uncached_input_tokens": 300468,
+          "toolCalls": 342,
+          "mcpCalls": 5,
+          "mcpRecallCalls": 2,
+          "nativeCompactions": 0,
+          "traceCommands": 0,
+          "verbatimTraces": 0,
+          "tasks": 20,
+          "rubric": 386,
+          "allChecksPassed": 15,
+          "averageReward": 0.9869047619047618,
+          "peak_input_tokens": 31176,
+          "cache_hit_rate": 0.9569268685121801,
+          "mean_request_input": 19270.066298342543,
+          "mean_final_request_input": 24385.7,
+          "shadow": {
+            "archivedOutputs": 24,
+            "rawBytes": 285795,
+            "inlineBytes": 53106,
+            "savedBytes": 232689,
+            "recallHits": 2,
+            "checkpoints": 3,
+            "compactions": 0
+          }
+        }
+      },
+      "delta": {
+        "passed": 2,
+        "checks": 0,
+        "full": 0,
+        "turns": 0,
+        "requests": 92,
+        "wallSeconds": 500.8589170410414,
+        "input_tokens": 1213634,
+        "cached_input_tokens": 1244401,
+        "output_tokens": 5038,
+        "reasoning_output_tokens": -292,
+        "uncached_input_tokens": -30767,
+        "toolCalls": 92,
+        "mcpCalls": 5,
+        "mcpRecallCalls": 2,
+        "nativeCompactions": 0,
+        "traceCommands": 0,
+        "verbatimTraces": 0,
+        "tasks": 0,
+        "rubric": 2,
+        "allChecksPassed": 0,
+        "averageReward": 0.006249999999999978,
+        "peak_input_tokens": -2577,
+        "cache_hit_rate": 0.014411687494049641,
+        "mean_request_input": -2071.15592387968,
+        "mean_final_request_input": -1558.0
+      },
+      "paired": {
+        "averageReward": {
+          "meanTaskDelta": 0.00625,
+          "medianTaskDelta": 0.0,
+          "positive": 2,
+          "negative": 0,
+          "tied": 18,
+          "signTestTwoSided": 0.5,
+          "percentile95": [
+            0.0,
+            0.015625
+          ]
+        },
+        "passed": {
+          "meanTaskDelta": 0.1,
+          "medianTaskDelta": 0.0,
+          "positive": 2,
+          "negative": 0,
+          "tied": 18,
+          "signTestTwoSided": 0.5,
+          "percentile95": [
+            0.0,
+            0.25
+          ]
+        },
+        "uncached_input_tokens": {
+          "meanTaskDelta": -1538.35,
+          "medianTaskDelta": -806.5,
+          "positive": 5,
+          "negative": 15,
+          "tied": 0,
+          "signTestTwoSided": 0.04138946533203125,
+          "percentile95": [
+            -3045.4,
+            -241.7
+          ]
+        },
+        "input_tokens": {
+          "meanTaskDelta": 60681.7,
+          "medianTaskDelta": 42939.0,
+          "positive": 15,
+          "negative": 5,
+          "tied": 0,
+          "signTestTwoSided": 0.04138946533203125,
+          "percentile95": [
+            17500.3,
+            106924.45
+          ]
+        },
+        "wallSeconds": {
+          "meanTaskDelta": 25.04294585205207,
+          "medianTaskDelta": 27.88232114550192,
+          "positive": 17,
+          "negative": 3,
+          "tied": 0,
+          "signTestTwoSided": 0.0025768280029296875,
+          "percentile95": [
+            15.095544093847275,
+            34.97152122484986
+          ]
+        },
+        "cache_hit_rate": {
+          "meanTaskDelta": 0.018045967093756287,
+          "medianTaskDelta": 0.01265167960407898,
+          "positive": 19,
+          "negative": 1,
+          "tied": 0,
+          "signTestTwoSided": 4.00543212890625e-05,
+          "percentile95": [
+            0.01154175812626213,
+            0.02518661385906253
+          ]
+        },
+        "peak_input_tokens": {
+          "meanTaskDelta": -1558.0,
+          "medianTaskDelta": -815.5,
+          "positive": 5,
+          "negative": 15,
+          "tied": 0,
+          "signTestTwoSided": 0.04138946533203125,
+          "percentile95": [
+            -3055.55,
+            -250.4
+          ]
+        }
+      },
+      "medianPairStartSkewSeconds": 0.2945,
+      "maxPairStartSkewSeconds": 0.737,
+      "observedSpanSeconds": 1917.5473308563232
+    },
+    "combined": {
+      "arms": {
+        "stock": {
+          "passed": 660,
+          "checks": 667,
+          "full": 21,
+          "turns": 68,
+          "requests": 807,
+          "wallSeconds": 5136.294228082988,
+          "input_tokens": 32998891,
+          "cached_input_tokens": 32321775,
+          "output_tokens": 127301,
+          "reasoning_output_tokens": 1911,
+          "uncached_input_tokens": 677116,
+          "toolCalls": 739,
+          "mcpCalls": 0,
+          "mcpRecallCalls": 0,
+          "nativeCompactions": 0,
+          "traceCommands": 360,
+          "verbatimTraces": 36,
+          "tasks": 26,
+          "rubric": 660,
+          "allChecksPassed": 21,
+          "averageReward": 0.9851190476190476,
+          "peak_input_tokens": 99623,
+          "cache_hit_rate": 0.9794806437586039,
+          "mean_request_input": 40890.81908302355,
+          "mean_final_request_input": 35384.38461538462,
+          "shadow": {
+            "archivedOutputs": 0,
+            "rawBytes": 0,
+            "inlineBytes": 0,
+            "savedBytes": 0,
+            "recallHits": 0,
+            "checkpoints": 0,
+            "compactions": 0
+          }
+        },
+        "live-compact": {
+          "passed": 662,
+          "checks": 667,
+          "full": 21,
+          "turns": 68,
+          "requests": 842,
+          "wallSeconds": 6630.119150583865,
+          "input_tokens": 23730487,
+          "cached_input_tokens": 23182208,
+          "output_tokens": 138921,
+          "reasoning_output_tokens": 1668,
+          "uncached_input_tokens": 548279,
+          "toolCalls": 774,
+          "mcpCalls": 322,
+          "mcpRecallCalls": 296,
+          "nativeCompactions": 0,
+          "traceCommands": 360,
+          "verbatimTraces": 2,
+          "tasks": 26,
+          "rubric": 662,
+          "allChecksPassed": 21,
+          "averageReward": 0.9899267399267399,
+          "peak_input_tokens": 55360,
+          "cache_hit_rate": 0.9768955858343742,
+          "mean_request_input": 28183.476247030878,
+          "mean_final_request_input": 30420.576923076922,
+          "shadow": {
+            "archivedOutputs": 333,
+            "rawBytes": 5117873,
+            "inlineBytes": 1117920,
+            "savedBytes": 3999953,
+            "recallHits": 84,
+            "checkpoints": 26,
+            "compactions": 0
+          }
+        }
+      },
+      "delta": {
+        "passed": 2,
+        "checks": 0,
+        "full": 0,
+        "turns": 0,
+        "requests": 35,
+        "wallSeconds": 1493.8249225008767,
+        "input_tokens": -9268404,
+        "cached_input_tokens": -9139567,
+        "output_tokens": 11620,
+        "reasoning_output_tokens": -243,
+        "uncached_input_tokens": -128837,
+        "toolCalls": 35,
+        "mcpCalls": 322,
+        "mcpRecallCalls": 296,
+        "nativeCompactions": 0,
+        "traceCommands": 0,
+        "verbatimTraces": -34,
+        "tasks": 0,
+        "rubric": 2,
+        "allChecksPassed": 0,
+        "averageReward": 0.004807692307692291,
+        "peak_input_tokens": -44263,
+        "cache_hit_rate": -0.0025850579242296945,
+        "mean_request_input": -12707.34283599267,
+        "mean_final_request_input": -4963.807692307695
+      },
+      "paired": {
+        "averageReward": {
+          "meanTaskDelta": 0.004807692307692308,
+          "medianTaskDelta": 0.0,
+          "positive": 2,
+          "negative": 0,
+          "tied": 24,
+          "signTestTwoSided": 0.5,
+          "percentile95": [
+            0.0,
+            0.01201923076923077
+          ]
+        },
+        "passed": {
+          "meanTaskDelta": 0.07692307692307693,
+          "medianTaskDelta": 0.0,
+          "positive": 2,
+          "negative": 0,
+          "tied": 24,
+          "signTestTwoSided": 0.5,
+          "percentile95": [
+            0.0,
+            0.19230769230769232
+          ]
+        },
+        "uncached_input_tokens": {
+          "meanTaskDelta": -4955.2692307692305,
+          "medianTaskDelta": -806.5,
+          "positive": 8,
+          "negative": 18,
+          "tied": 0,
+          "signTestTwoSided": 0.07551869750022888,
+          "percentile95": [
+            -10337.153846153846,
+            449.11538461538464
+          ]
+        },
+        "input_tokens": {
+          "meanTaskDelta": -356477.07692307694,
+          "medianTaskDelta": 30638.0,
+          "positive": 17,
+          "negative": 9,
+          "tied": 0,
+          "signTestTwoSided": 0.16863754391670227,
+          "percentile95": [
+            -817603.0384615385,
+            83533.0
+          ]
+        },
+        "wallSeconds": {
+          "meanTaskDelta": 57.45480471157218,
+          "medianTaskDelta": 33.02615420852089,
+          "positive": 23,
+          "negative": 3,
+          "tied": 0,
+          "signTestTwoSided": 8.797645568847656e-05,
+          "percentile95": [
+            44.986682235702084,
+            69.56059044066933
+          ]
+        },
+        "cache_hit_rate": {
+          "meanTaskDelta": 0.012977506663207315,
+          "medianTaskDelta": 0.009397350666038418,
+          "positive": 22,
+          "negative": 4,
+          "tied": 0,
+          "signTestTwoSided": 0.0005335211753845215,
+          "percentile95": [
+            0.007866602528869948,
+            0.018599264587412925
+          ]
+        },
+        "peak_input_tokens": {
+          "meanTaskDelta": -4963.807692307692,
+          "medianTaskDelta": -815.5,
+          "positive": 8,
+          "negative": 18,
+          "tied": 0,
+          "signTestTwoSided": 0.07551869750022888,
+          "percentile95": [
+            -10302.038461538461,
+            385.8076923076923
+          ]
+        }
+      },
+      "medianPairStartSkewSeconds": 0.33099999999999996,
+      "maxPairStartSkewSeconds": 0.737,
+      "observedSpanSeconds": 3699.023330926895
+    }
+  },
+  "pairs": [
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 6649725,
+        "cached_input_tokens": 6564713,
+        "output_tokens": 6903,
+        "reasoning_output_tokens": 0,
+        "uncached_input_tokens": 85012,
+        "cache_hit_rate": 0.9872157119279369,
+        "peak_input_tokens": 94223,
+        "requests": 88,
+        "turns": 8,
+        "wallSeconds": 375.58063350018347,
+        "nativeCompactions": 0,
+        "toolCalls": 80,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 12,
+        "final_request_input": 94223,
+        "mean_request_input": 75565.05681818182,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 80
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "ebfb67e90b6ea2c435991478057396b168ac51552dc69a018a3b581399005423",
+        "resultSHA256": "92d98c07eaabf9889a53e05fdf1b67034d6aaea62ac9571f57ae3036c40dd1ad",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "9316c3227a8ddc10d78eebadd8b11be6ff0b3256aea41be7d7233d6efb404362",
+          "494f6e28e1158ea9c3a71366f0868214cb333d9e033b5058e6116ff742d35411",
+          "cd538463f2ff57534c49d680b69e08093928a5badcc18b0752eb127723e6817c",
+          "1ee9aebd47fff257d0e3ce5ed5d9096c6b5379b5432818213f925bbd1d4571c7",
+          "68b62042d8a4bb2b4f86e7ed194566a57f389c233be77160e77be5f6dfb104db",
+          "6f5b0b8abafab3958fbe7eeaa68332834ed781298ddc7353e3f7c865540b0d15",
+          "7eae69ae4273e4d26b15b452dbf3f097097bcd30b78f12140762cc828c64a1ac",
+          "e154966c655aa2dafb2b1c87172ef29665a7fb730d709924ab5d9ede9ed8e961"
+        ],
+        "wallSecondsByTurn": [
+          38.35613579204073,
+          36.25988370802952,
+          34.2069139170344,
+          56.271698541007936,
+          58.56722575001186,
+          66.55297750001773,
+          56.20482066704426,
+          29.16097762499703
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 3543551,
+        "cached_input_tokens": 3499952,
+        "output_tokens": 9304,
+        "reasoning_output_tokens": 34,
+        "uncached_input_tokens": 43599,
+        "cache_hit_rate": 0.9876962402968096,
+        "peak_input_tokens": 52783,
+        "requests": 97,
+        "turns": 8,
+        "wallSeconds": 597.7160699169617,
+        "nativeCompactions": 0,
+        "toolCalls": 89,
+        "mcpRecallCalls": 68,
+        "mcpCalls": 72,
+        "shadow": {
+          "archivedOutputs": 60,
+          "rawBytes": 937864,
+          "inlineBytes": 206760,
+          "savedBytes": 731104,
+          "recallHits": 15,
+          "checkpoints": 4,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 52783,
+        "mean_request_input": 36531.45360824742,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 89
+        },
+        "mcpActions": {
+          "read": 8,
+          "find": 60,
+          "checkpoint": 4
+        },
+        "attempts": 1,
+        "gradeSHA256": "ebfb67e90b6ea2c435991478057396b168ac51552dc69a018a3b581399005423",
+        "resultSHA256": "2f1541e744c22f5454bf972616fd5c729a1c6a9a69692bf639bd56706c86b854",
+        "configSHA256": "c2ccc4967e3106f3b8a99b6a10f0614a87c064ac9bfdd8aca3c3f2ed5bd708e5",
+        "promptTurnSHA256": [
+          "9316c3227a8ddc10d78eebadd8b11be6ff0b3256aea41be7d7233d6efb404362",
+          "494f6e28e1158ea9c3a71366f0868214cb333d9e033b5058e6116ff742d35411",
+          "cd538463f2ff57534c49d680b69e08093928a5badcc18b0752eb127723e6817c",
+          "1ee9aebd47fff257d0e3ce5ed5d9096c6b5379b5432818213f925bbd1d4571c7",
+          "68b62042d8a4bb2b4f86e7ed194566a57f389c233be77160e77be5f6dfb104db",
+          "6f5b0b8abafab3958fbe7eeaa68332834ed781298ddc7353e3f7c865540b0d15",
+          "7eae69ae4273e4d26b15b452dbf3f097097bcd30b78f12140762cc828c64a1ac",
+          "e154966c655aa2dafb2b1c87172ef29665a7fb730d709924ab5d9ede9ed8e961"
+        ],
+        "wallSecondsByTurn": [
+          70.55330845800927,
+          65.72656962496694,
+          62.03775208402658,
+          86.30653787497431,
+          82.70090958301444,
+          103.27799216698622,
+          89.45992970798397,
+          37.65307041699998
+        ]
+      },
+      "id": "1-ledger",
+      "suite": "backend",
+      "promptSHA256": "de1ac63459fa73c3cfa972b8c2639e10f53732e70e0c478d7fefbf2c07d74085",
+      "startSkewSeconds": 0.269,
+      "checkAgreement": {
+        "bothPass": 46,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 2248272,
+        "cached_input_tokens": 2219977,
+        "output_tokens": 7463,
+        "reasoning_output_tokens": 9,
+        "uncached_input_tokens": 28295,
+        "cache_hit_rate": 0.9874147789947124,
+        "peak_input_tokens": 37503,
+        "requests": 89,
+        "turns": 8,
+        "wallSeconds": 389.3733658741694,
+        "nativeCompactions": 0,
+        "toolCalls": 81,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 37503,
+        "mean_request_input": 25261.483146067414,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 81
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "447397e5c36973d830b67e8f016be31b76d588eac444f6211441b865dc432a87",
+        "resultSHA256": "a340a6b9bfe3ead1834500e4e39d7fb9676cdcb1fb24b8e8b80c5f77cb80efb4",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "edf761a97e7a89ca7386905373d9e65de420476309daca0ce13c999e758dd54e",
+          "6fed2d47cc6adec4bdb7c10d6bd9d7921f5a7eb186e888d28727024ad13cbd50",
+          "eb66267be58847d05e4b4519529ca5692fd2986f6eea77c2ec3de4d8fd63ce6b",
+          "b7303d3de2baf7186267f5b9e154e28cf1458000b8ef9f900f39279ceab4f28b",
+          "c95085353bd5fe91efc19b6614a78ef473a7c9b7f67b41f9acb7cc349ef6909d",
+          "9ccf96ee4d7db0b69e3b9433581f2da72d123cb1ffaee7bb3d446a5ac025ea91",
+          "6e415ae662967ce28e7ccf6cd228a55ae5586255e8725df429cac9c03f68fd5a",
+          "55ea1027e05152a50371d9fcca5c67c5ee46a248d749f5111e8b3005423edea3"
+        ],
+        "wallSecondsByTurn": [
+          39.05672783305636,
+          37.219336416979786,
+          41.087522667017765,
+          55.84690566599602,
+          54.99130095902365,
+          75.98551700002281,
+          56.37821304105455,
+          28.80784229101846
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 1575700,
+        "cached_input_tokens": 1542454,
+        "output_tokens": 7613,
+        "reasoning_output_tokens": 35,
+        "uncached_input_tokens": 33246,
+        "cache_hit_rate": 0.9789008059909882,
+        "peak_input_tokens": 42550,
+        "requests": 57,
+        "turns": 8,
+        "wallSeconds": 484.3672290420509,
+        "nativeCompactions": 0,
+        "toolCalls": 49,
+        "mcpRecallCalls": 14,
+        "mcpCalls": 18,
+        "shadow": {
+          "archivedOutputs": 60,
+          "rawBytes": 937994,
+          "inlineBytes": 206760,
+          "savedBytes": 731234,
+          "recallHits": 14,
+          "checkpoints": 4,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 42550,
+        "mean_request_input": 27643.859649122805,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 49
+        },
+        "mcpActions": {
+          "find": 7,
+          "read": 7,
+          "checkpoint": 4
+        },
+        "attempts": 1,
+        "gradeSHA256": "447397e5c36973d830b67e8f016be31b76d588eac444f6211441b865dc432a87",
+        "resultSHA256": "f1eb6352ac9a9f84b3728400ebef1634a4411b7cfc7702c9ef81f26be48abd24",
+        "configSHA256": "58041f69d74e27bee569c6cd9208c0f4aad5a078587f5a85429323ca61875e07",
+        "promptTurnSHA256": [
+          "edf761a97e7a89ca7386905373d9e65de420476309daca0ce13c999e758dd54e",
+          "6fed2d47cc6adec4bdb7c10d6bd9d7921f5a7eb186e888d28727024ad13cbd50",
+          "eb66267be58847d05e4b4519529ca5692fd2986f6eea77c2ec3de4d8fd63ce6b",
+          "b7303d3de2baf7186267f5b9e154e28cf1458000b8ef9f900f39279ceab4f28b",
+          "c95085353bd5fe91efc19b6614a78ef473a7c9b7f67b41f9acb7cc349ef6909d",
+          "9ccf96ee4d7db0b69e3b9433581f2da72d123cb1ffaee7bb3d446a5ac025ea91",
+          "6e415ae662967ce28e7ccf6cd228a55ae5586255e8725df429cac9c03f68fd5a",
+          "55ea1027e05152a50371d9fcca5c67c5ee46a248d749f5111e8b3005423edea3"
+        ],
+        "wallSecondsByTurn": [
+          64.73263070802204,
+          60.12017145799473,
+          52.52623554196907,
+          63.00049862504238,
+          58.160204874991905,
+          76.79129475000082,
+          67.14063883404015,
+          41.8955542499898
+        ]
+      },
+      "id": "2-canary",
+      "suite": "backend",
+      "promptSHA256": "d39c253e0dcf6e2cd11462a4d34d97741d4d9adc41cde4eeaf71c5650aa07288",
+      "startSkewSeconds": 0.394,
+      "checkAgreement": {
+        "bothPass": 46,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 7065130,
+        "cached_input_tokens": 6974715,
+        "output_tokens": 8124,
+        "reasoning_output_tokens": 0,
+        "uncached_input_tokens": 90415,
+        "cache_hit_rate": 0.987202641706522,
+        "peak_input_tokens": 99623,
+        "requests": 89,
+        "turns": 8,
+        "wallSeconds": 388.7640433329507,
+        "nativeCompactions": 0,
+        "toolCalls": 81,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 12,
+        "final_request_input": 99623,
+        "mean_request_input": 79383.48314606742,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 81
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "533eee7c87ac9074e79017bed5b28bed932c9b9f3a66ee2dbdc5956021bcdd31",
+        "resultSHA256": "407dec1af07230d849dcaef0398ef3b2423556fc206907b4306fb635371b8c9d",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "eaba0680ee64de6b6d628353a4058bd25689a6732d39172fadddff213f8969e6",
+          "ab925109f6ab073f7914f638fc681074399755e24eaa8fc95cdba034a73b4bc5",
+          "65ebbb3893460e25aa6b965f97530932cbbd27202533e361a4fc8fc6a0269d8d",
+          "bfd5125d50b01af68db8ac11cdd5903752aee6a712541f97f9022de3fa067a72",
+          "0c313f9f8a6ccca190a722bd302156b8bcbb7a2e9a65d7a08f5282ba05026db4",
+          "994600a0cea68c583b6f1b9976e06012daf34b978f6250434af2027740b927f8",
+          "66c30d7d51edc5ed84ddb17ca0c48a2e2fa1e717da7969a8d802170de0485214",
+          "66ff9eb4b5ce04e14133644a48173f0a899379cf1ab2db2272b121996dd388a8"
+        ],
+        "wallSecondsByTurn": [
+          38.87098537496058,
+          35.67665079201106,
+          38.268755958997644,
+          57.8431603750214,
+          57.66808412503451,
+          72.96480504097417,
+          59.19844008295331,
+          28.273161582998
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 1506317,
+        "cached_input_tokens": 1465540,
+        "output_tokens": 7557,
+        "reasoning_output_tokens": 0,
+        "uncached_input_tokens": 40777,
+        "cache_hit_rate": 0.9729293369191213,
+        "peak_input_tokens": 50111,
+        "requests": 47,
+        "turns": 8,
+        "wallSeconds": 483.6157748749247,
+        "nativeCompactions": 0,
+        "toolCalls": 39,
+        "mcpRecallCalls": 67,
+        "mcpCalls": 70,
+        "shadow": {
+          "archivedOutputs": 60,
+          "rawBytes": 939677,
+          "inlineBytes": 206760,
+          "savedBytes": 732917,
+          "recallHits": 14,
+          "checkpoints": 3,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 50111,
+        "mean_request_input": 32049.297872340427,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 39
+        },
+        "mcpActions": {
+          "find": 60,
+          "read": 7,
+          "checkpoint": 3
+        },
+        "attempts": 1,
+        "gradeSHA256": "533eee7c87ac9074e79017bed5b28bed932c9b9f3a66ee2dbdc5956021bcdd31",
+        "resultSHA256": "7c12a15f2ab59aa209119c23528e49281dd513ea18c0b53326c2ab966154f0cd",
+        "configSHA256": "f07ea4035d5ab645ebddd27f1bd4a1494841c17c11979f5f887c6c9f64d0f322",
+        "promptTurnSHA256": [
+          "eaba0680ee64de6b6d628353a4058bd25689a6732d39172fadddff213f8969e6",
+          "ab925109f6ab073f7914f638fc681074399755e24eaa8fc95cdba034a73b4bc5",
+          "65ebbb3893460e25aa6b965f97530932cbbd27202533e361a4fc8fc6a0269d8d",
+          "bfd5125d50b01af68db8ac11cdd5903752aee6a712541f97f9022de3fa067a72",
+          "0c313f9f8a6ccca190a722bd302156b8bcbb7a2e9a65d7a08f5282ba05026db4",
+          "994600a0cea68c583b6f1b9976e06012daf34b978f6250434af2027740b927f8",
+          "66c30d7d51edc5ed84ddb17ca0c48a2e2fa1e717da7969a8d802170de0485214",
+          "66ff9eb4b5ce04e14133644a48173f0a899379cf1ab2db2272b121996dd388a8"
+        ],
+        "wallSecondsByTurn": [
+          68.3916888749809,
+          60.12123741698451,
+          61.999618333997205,
+          59.551991040993016,
+          63.51364445796935,
+          68.38504983304301,
+          69.00868483295199,
+          32.6438600840047
+        ]
+      },
+      "id": "3-coldstore",
+      "suite": "backend",
+      "promptSHA256": "90ab9c6958da2825babc5bd462fc1c9a2fe626d145dd1058afdb36ce74459544",
+      "startSkewSeconds": 0.365,
+      "checkAgreement": {
+        "bothPass": 46,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 2232448,
+        "cached_input_tokens": 2205930,
+        "output_tokens": 6991,
+        "reasoning_output_tokens": 0,
+        "uncached_input_tokens": 26518,
+        "cache_hit_rate": 0.9881215598302849,
+        "peak_input_tokens": 35717,
+        "requests": 92,
+        "turns": 8,
+        "wallSeconds": 388.16196800000034,
+        "nativeCompactions": 0,
+        "toolCalls": 84,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 35717,
+        "mean_request_input": 24265.739130434784,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 84
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "095728949f355a43f68147b2fbfa616ea846a33190b853c09dd8fcde9b090782",
+        "resultSHA256": "8b54e4436788bf28fd6d7b4ab47383d76407a24c29e294b42e7fd112e5b6248e",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "9b82826431388ef1fea7c1c245a8d0e8013b6012e7fe268ea96448cfe5b1f122",
+          "5ee13761846a7398bd230d0108d267bda60cb0ccb81cefb1fb9bcbaede8fc900",
+          "e64302294bb65e30c49dfad7f919824c3e96191fe4fcf643aa6f3e5482e8b8d0",
+          "e9bfb71bf2fa7e65c9f4d448059a8c84607809625ee27224716131ec2f4ae29f",
+          "c8b048febecae6fad0267d8f742e4c743290739af11c0b13028973854bd0ee5c",
+          "c20f1d1672b7443db4632207ec2594c34f6fe539ba74098d40a74ae91a69bff5",
+          "65bf2d31beb2d20df248ec5638911188cac6cba0e15a73d0a7603cdda82359ed",
+          "5c467a3507f0015d23d1f2a905e6a47f8f2fa0785c0f3eb875c0c12eb94bdd54"
+        ],
+        "wallSecondsByTurn": [
+          40.451851000019815,
+          36.01189158298075,
+          36.67087408399675,
+          57.327185875037685,
+          56.75668479199521,
+          67.60061974998098,
+          64.36993808299303,
+          28.97292283299612
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 3518012,
+        "cached_input_tokens": 3471848,
+        "output_tokens": 8583,
+        "reasoning_output_tokens": 14,
+        "uncached_input_tokens": 46164,
+        "cache_hit_rate": 0.9868778162212067,
+        "peak_input_tokens": 55360,
+        "requests": 93,
+        "turns": 8,
+        "wallSeconds": 578.2986831249436,
+        "nativeCompactions": 0,
+        "toolCalls": 85,
+        "mcpRecallCalls": 11,
+        "mcpCalls": 15,
+        "shadow": {
+          "archivedOutputs": 9,
+          "rawBytes": 140217,
+          "inlineBytes": 31014,
+          "savedBytes": 109203,
+          "recallHits": 11,
+          "checkpoints": 4,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 2,
+        "final_request_input": 55360,
+        "mean_request_input": 37828.086021505376,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 85
+        },
+        "mcpActions": {
+          "find": 9,
+          "read": 2,
+          "checkpoint": 4
+        },
+        "attempts": 1,
+        "gradeSHA256": "095728949f355a43f68147b2fbfa616ea846a33190b853c09dd8fcde9b090782",
+        "resultSHA256": "b30f0a261fb8bc1496d4eeb59ec2a0be036bed9f2d347e81624998bb99ab4c16",
+        "configSHA256": "c88b12f912839bfa929f10296f07598cdf4ba7a739de08e43f5d2d55ec030c6a",
+        "promptTurnSHA256": [
+          "9b82826431388ef1fea7c1c245a8d0e8013b6012e7fe268ea96448cfe5b1f122",
+          "5ee13761846a7398bd230d0108d267bda60cb0ccb81cefb1fb9bcbaede8fc900",
+          "e64302294bb65e30c49dfad7f919824c3e96191fe4fcf643aa6f3e5482e8b8d0",
+          "e9bfb71bf2fa7e65c9f4d448059a8c84607809625ee27224716131ec2f4ae29f",
+          "c8b048febecae6fad0267d8f742e4c743290739af11c0b13028973854bd0ee5c",
+          "c20f1d1672b7443db4632207ec2594c34f6fe539ba74098d40a74ae91a69bff5",
+          "65bf2d31beb2d20df248ec5638911188cac6cba0e15a73d0a7603cdda82359ed",
+          "5c467a3507f0015d23d1f2a905e6a47f8f2fa0785c0f3eb875c0c12eb94bdd54"
+        ],
+        "wallSecondsByTurn": [
+          70.85733799997251,
+          68.34109350002836,
+          51.67261049995432,
+          87.65569574997062,
+          85.34715133404825,
+          92.47873279097257,
+          88.10498499998357,
+          33.84107625001343
+        ]
+      },
+      "id": "4-quota",
+      "suite": "backend",
+      "promptSHA256": "e877eddac75efd35a45d094526c07e569d174468a3a5f8ac3e14a664b47f786f",
+      "startSkewSeconds": 0.234,
+      "checkAgreement": {
+        "bothPass": 46,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 6761606,
+        "cached_input_tokens": 6674720,
+        "output_tokens": 7070,
+        "reasoning_output_tokens": 23,
+        "uncached_input_tokens": 86886,
+        "cache_hit_rate": 0.9871500942231771,
+        "peak_input_tokens": 96094,
+        "requests": 89,
+        "turns": 8,
+        "wallSeconds": 389.126864791906,
+        "nativeCompactions": 0,
+        "toolCalls": 81,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 12,
+        "final_request_input": 96094,
+        "mean_request_input": 75973.10112359551,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 81
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "c30759738b4fe0b905474da8943cb51124717fc6f1143cfc05df3a144db23ea1",
+        "resultSHA256": "95f028cc463c17aeb5935adbc02d74771cbecb1a24a255076ba1db59e47ad2ea",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "bf19b4aab1bf889ec7ffb2fa9a18fe54e36ad8a4350caaf297fbbfd31aa42a60",
+          "9ff0d14c8a1f69672bb14796d06097604a2219ff16c2876e597f93722d916765",
+          "c4718a2c74d4375e74fd36212c1a9a5ca583656a22085e5106f1f2c5fa6cb78c",
+          "fe335e04bbe95441aa9d830466a2bf3a6bd0638ff267798e6dfa3f97790ff596",
+          "2c61c0724386e6b1871fc3b783df1496d99ec23da81abdc824408dbf87adf701",
+          "8eb0d53282d2345dd24509e5d4038354429dd7630742c2d0900577b38a33a1cb",
+          "3d0fea1dc417668ad8b285cc04f1c7c345a2d16f0999db5b2eb8a6e171f29920",
+          "ee7563057352da780c2cfa2dab800f68f03b690eef4d800a623e2222318c6438"
+        ],
+        "wallSecondsByTurn": [
+          40.1414143339498,
+          35.34893687500153,
+          35.66747799998848,
+          56.4052158750128,
+          60.308045832964126,
+          72.88773558399407,
+          58.006014915998094,
+          30.36202337499708
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 3325429,
+        "cached_input_tokens": 3282763,
+        "output_tokens": 8885,
+        "reasoning_output_tokens": 28,
+        "uncached_input_tokens": 42666,
+        "cache_hit_rate": 0.9871697756890916,
+        "peak_input_tokens": 51865,
+        "requests": 92,
+        "turns": 8,
+        "wallSeconds": 599.5116529150982,
+        "nativeCompactions": 0,
+        "toolCalls": 84,
+        "mcpRecallCalls": 67,
+        "mcpCalls": 71,
+        "shadow": {
+          "archivedOutputs": 60,
+          "rawBytes": 941408,
+          "inlineBytes": 206760,
+          "savedBytes": 734648,
+          "recallHits": 14,
+          "checkpoints": 4,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 51865,
+        "mean_request_input": 36145.967391304344,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 84
+        },
+        "mcpActions": {
+          "find": 60,
+          "read": 7,
+          "checkpoint": 4
+        },
+        "attempts": 1,
+        "gradeSHA256": "c30759738b4fe0b905474da8943cb51124717fc6f1143cfc05df3a144db23ea1",
+        "resultSHA256": "7e32c87b586d1a4f17f115ec3dbb92d01aa7298d4ffbfbe18b9db6934e537a4d",
+        "configSHA256": "a81770648eef5f3749603533fcf6747941861ec23bd5cd30ec0b2f5017fd1fc1",
+        "promptTurnSHA256": [
+          "bf19b4aab1bf889ec7ffb2fa9a18fe54e36ad8a4350caaf297fbbfd31aa42a60",
+          "9ff0d14c8a1f69672bb14796d06097604a2219ff16c2876e597f93722d916765",
+          "c4718a2c74d4375e74fd36212c1a9a5ca583656a22085e5106f1f2c5fa6cb78c",
+          "fe335e04bbe95441aa9d830466a2bf3a6bd0638ff267798e6dfa3f97790ff596",
+          "2c61c0724386e6b1871fc3b783df1496d99ec23da81abdc824408dbf87adf701",
+          "8eb0d53282d2345dd24509e5d4038354429dd7630742c2d0900577b38a33a1cb",
+          "3d0fea1dc417668ad8b285cc04f1c7c345a2d16f0999db5b2eb8a6e171f29920",
+          "ee7563057352da780c2cfa2dab800f68f03b690eef4d800a623e2222318c6438"
+        ],
+        "wallSecondsByTurn": [
+          72.85236841603182,
+          61.26464266597759,
+          65.26079879101599,
+          80.447917625017,
+          88.87487595900893,
+          103.4146910830168,
+          88.5744460420101,
+          38.82191233302001
+        ]
+      },
+      "id": "5-restore",
+      "suite": "backend",
+      "promptSHA256": "bd041d025324ea0b146f7d08c3313e30cae328126f095abcd4a65df0cccf5c52",
+      "startSkewSeconds": 0.413,
+      "checkAgreement": {
+        "bothPass": 46,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 2279580,
+        "cached_input_tokens": 2250825,
+        "output_tokens": 7841,
+        "reasoning_output_tokens": 86,
+        "uncached_input_tokens": 28755,
+        "cache_hit_rate": 0.9873858342326218,
+        "peak_input_tokens": 37960,
+        "requests": 90,
+        "turns": 8,
+        "wallSeconds": 412.98800066596596,
+        "nativeCompactions": 0,
+        "toolCalls": 82,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 37960,
+        "mean_request_input": 25328.666666666668,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 82
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "f40f7c3305739a098485bcddfd14f5ae222cb4d5238264db80b72501cb9713fd",
+        "resultSHA256": "3a442eaafba8c1700fe1690db8926334f05eec1d5439a04a123ac3a206a3d4af",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "27c1e3a37e95562386f31785e03eda72ea431e07dee5dfa30cc618ea2bfd7c08",
+          "13c91038cd38807820d4a69742ba5ab82de2f5d60465108bafe4ec77dbd0b918",
+          "859c979ca15310e4fa6d4ec14ae9698081cdb34d1d8da4e8cd26be9c0c3d2746",
+          "c9bdb7dbb68629863d2a58f62775fa101c1a2385400093223af9dd69f45ad114",
+          "3a03f7765ec36f8ff06066b7935e027e40e00027abe45f479a38575f0c74e72e",
+          "d177af2d2b59d66db21217b515b0f95d6da499c21b92bca467eb4a18fbf176e7",
+          "44850f4dcb0f6c2020dd753a29d5e67dad76a2b326cc164a32b6981740a2e981",
+          "a2bece77bea64c530affc07362847cb37ac38217ace0a6e15d72d4525f5f3d9a"
+        ],
+        "wallSecondsByTurn": [
+          38.91966616699938,
+          40.130961999995634,
+          38.45594000001438,
+          60.50718533300096,
+          66.18003345897887,
+          68.39502941601677,
+          66.77256454096641,
+          33.62661974999355
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 3285714,
+        "cached_input_tokens": 3244355,
+        "output_tokens": 9032,
+        "reasoning_output_tokens": 56,
+        "uncached_input_tokens": 41359,
+        "cache_hit_rate": 0.9874124771663023,
+        "peak_input_tokens": 50552,
+        "requests": 94,
+        "turns": 8,
+        "wallSeconds": 593.4514717510319,
+        "nativeCompactions": 0,
+        "toolCalls": 86,
+        "mcpRecallCalls": 67,
+        "mcpCalls": 71,
+        "shadow": {
+          "archivedOutputs": 60,
+          "rawBytes": 934918,
+          "inlineBytes": 206760,
+          "savedBytes": 728158,
+          "recallHits": 14,
+          "checkpoints": 4,
+          "compactions": 0
+        },
+        "traceCommands": 60,
+        "passed": 46,
+        "checks": 46,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 50552,
+        "mean_request_input": 34954.40425531915,
+        "reward": 1.0,
+        "n_passed": 46,
+        "n_checks": 46,
+        "toolBreakdown": {
+          "exec": 86
+        },
+        "mcpActions": {
+          "find": 60,
+          "read": 7,
+          "checkpoint": 4
+        },
+        "attempts": 1,
+        "gradeSHA256": "f40f7c3305739a098485bcddfd14f5ae222cb4d5238264db80b72501cb9713fd",
+        "resultSHA256": "b306b01a8b18691106a99daa5b471849bdb8a9ea57eac83b646d7cf26e500969",
+        "configSHA256": "b68de2dc024ca686cce181a6ce13224993b598bbe34fafb95981f4079b66bc0d",
+        "promptTurnSHA256": [
+          "27c1e3a37e95562386f31785e03eda72ea431e07dee5dfa30cc618ea2bfd7c08",
+          "13c91038cd38807820d4a69742ba5ab82de2f5d60465108bafe4ec77dbd0b918",
+          "859c979ca15310e4fa6d4ec14ae9698081cdb34d1d8da4e8cd26be9c0c3d2746",
+          "c9bdb7dbb68629863d2a58f62775fa101c1a2385400093223af9dd69f45ad114",
+          "3a03f7765ec36f8ff06066b7935e027e40e00027abe45f479a38575f0c74e72e",
+          "d177af2d2b59d66db21217b515b0f95d6da499c21b92bca467eb4a18fbf176e7",
+          "44850f4dcb0f6c2020dd753a29d5e67dad76a2b326cc164a32b6981740a2e981",
+          "a2bece77bea64c530affc07362847cb37ac38217ace0a6e15d72d4525f5f3d9a"
+        ],
+        "wallSecondsByTurn": [
+          67.94817095901817,
+          63.403878542012535,
+          61.66568224999355,
+          88.61685370799387,
+          80.85748516599415,
+          104.43879316700622,
+          86.31772608403116,
+          40.20288187498227
+        ]
+      },
+      "id": "6-grid",
+      "suite": "backend",
+      "promptSHA256": "382d1d4b85d5f13a0c6ba88e64d5a6eb47f74ef624318599a8f3add1bdf620eb",
+      "startSkewSeconds": 0.656,
+      "checkAgreement": {
+        "bothPass": 46,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 221361,
+        "cached_input_tokens": 205784,
+        "output_tokens": 4808,
+        "reasoning_output_tokens": 115,
+        "uncached_input_tokens": 15577,
+        "cache_hit_rate": 0.9296307841037943,
+        "peak_input_tokens": 24920,
+        "requests": 11,
+        "turns": 1,
+        "wallSeconds": 150.62579141702736,
+        "nativeCompactions": 0,
+        "toolCalls": 10,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 30,
+        "checks": 30,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 24920,
+        "mean_request_input": 20123.727272727272,
+        "reward": 1.0,
+        "n_passed": 30,
+        "n_checks": 30,
+        "toolBreakdown": {
+          "exec": 10
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "c19112a941f3c302207a771057a5c3a7a6789997c0e5f07dab06ecb982583736",
+        "resultSHA256": "b55150e56cd3e467ecaf37dad6fe03be5c0ded50d5ad663c3e3ebfde078c3d17",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "a2c739c53c3dc69882ae925b6661aa648197a12a37e82ba4d21e90338ace4944"
+        ],
+        "wallSecondsByTurn": [
+          150.62579141702736
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 434830,
+        "cached_input_tokens": 418196,
+        "output_tokens": 4913,
+        "reasoning_output_tokens": 87,
+        "uncached_input_tokens": 16634,
+        "cache_hit_rate": 0.9617459696893038,
+        "peak_input_tokens": 25914,
+        "requests": 21,
+        "turns": 1,
+        "wallSeconds": 219.8524614580092,
+        "nativeCompactions": 0,
+        "toolCalls": 20,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 1,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 1,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 30,
+        "checks": 30,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 25914,
+        "mean_request_input": 20706.190476190477,
+        "reward": 1.0,
+        "n_passed": 30,
+        "n_checks": 30,
+        "toolBreakdown": {
+          "exec": 20
+        },
+        "mcpActions": {
+          "checkpoint": 1
+        },
+        "attempts": 1,
+        "gradeSHA256": "ef4e666f43484d268a431a95fa67749cab7f0c36af7e3a579225be1fa9034386",
+        "resultSHA256": "21064dabe510ad6199218a012e66354510e0143052ff58b8e89a90baf08fcad5",
+        "configSHA256": "270f778f11478fa4968263feef5394c20650ab777cae1a07af684bce7357951d",
+        "promptTurnSHA256": [
+          "a2c739c53c3dc69882ae925b6661aa648197a12a37e82ba4d21e90338ace4944"
+        ],
+        "wallSecondsByTurn": [
+          219.8524614580092
+        ]
+      },
+      "id": "webuniverse-11057",
+      "suite": "frontend",
+      "promptSHA256": "a2c739c53c3dc69882ae925b6661aa648197a12a37e82ba4d21e90338ace4944",
+      "startSkewSeconds": 0.385,
+      "checkAgreement": {
+        "bothPass": 30,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 344603,
+        "cached_input_tokens": 326648,
+        "output_tokens": 5795,
+        "reasoning_output_tokens": 130,
+        "uncached_input_tokens": 17955,
+        "cache_hit_rate": 0.9478965650328058,
+        "peak_input_tokens": 27306,
+        "requests": 16,
+        "turns": 1,
+        "wallSeconds": 194.72391291696113,
+        "nativeCompactions": 0,
+        "toolCalls": 15,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 23,
+        "checks": 24,
+        "full": false,
+        "averageReward": 0.9583333333333334,
+        "failedCheckIDs": [
+          "sc_5"
+        ],
+        "verbatimTraces": 0,
+        "final_request_input": 27306,
+        "mean_request_input": 21537.6875,
+        "reward": 0.9583333333333334,
+        "n_passed": 23,
+        "n_checks": 24,
+        "toolBreakdown": {
+          "exec": 15
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "ed0c4b78474509f206ffd964289b7864e31c677aa734a6f4ecc726d1e5dcc5df",
+        "resultSHA256": "219b8be3c066ed11a683da46bfa4c652dbf55eeb17715b9251d456c2af1f15c3",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "403e89a7df9159d38b289677e888533fe336a5a789ef008f9598730050f41a47"
+        ],
+        "wallSecondsByTurn": [
+          194.72391291696113
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 483654,
+        "cached_input_tokens": 465703,
+        "output_tokens": 5641,
+        "reasoning_output_tokens": 110,
+        "uncached_input_tokens": 17951,
+        "cache_hit_rate": 0.9628846241321275,
+        "peak_input_tokens": 27300,
+        "requests": 23,
+        "turns": 1,
+        "wallSeconds": 219.83855170803145,
+        "nativeCompactions": 0,
+        "toolCalls": 22,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 1,
+          "rawBytes": 9654,
+          "inlineBytes": 1876,
+          "savedBytes": 7778,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 23,
+        "checks": 24,
+        "full": false,
+        "averageReward": 0.9583333333333334,
+        "failedCheckIDs": [
+          "sc_5"
+        ],
+        "verbatimTraces": 0,
+        "final_request_input": 27300,
+        "mean_request_input": 21028.434782608696,
+        "reward": 0.9583333333333334,
+        "n_passed": 23,
+        "n_checks": 24,
+        "toolBreakdown": {
+          "exec": 22
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "3169e41d7c8324675ae3dbf7a007810d451b9e5aef9cf6374ba29797a47aeb4b",
+        "resultSHA256": "a7ecf76486919b35c29923b888b485af97b4a9b86f74a96bfc748c4bb9a9b455",
+        "configSHA256": "5ae6ca18c48211c347414677bee8c478813518993ee7f3bf301f025daadbd746",
+        "promptTurnSHA256": [
+          "403e89a7df9159d38b289677e888533fe336a5a789ef008f9598730050f41a47"
+        ],
+        "wallSecondsByTurn": [
+          219.83855170803145
+        ]
+      },
+      "id": "webuniverse-00732",
+      "suite": "frontend",
+      "promptSHA256": "403e89a7df9159d38b289677e888533fe336a5a789ef008f9598730050f41a47",
+      "startSkewSeconds": 0.737,
+      "checkAgreement": {
+        "bothPass": 23,
+        "bothFail": [
+          "sc_5"
+        ],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 313013,
+        "cached_input_tokens": 298363,
+        "output_tokens": 4228,
+        "reasoning_output_tokens": 125,
+        "uncached_input_tokens": 14650,
+        "cache_hit_rate": 0.9531968320804567,
+        "peak_input_tokens": 24017,
+        "requests": 16,
+        "turns": 1,
+        "wallSeconds": 161.22065674996702,
+        "nativeCompactions": 0,
+        "toolCalls": 15,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 22,
+        "checks": 22,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 24017,
+        "mean_request_input": 19563.3125,
+        "reward": 1.0,
+        "n_passed": 22,
+        "n_checks": 22,
+        "toolBreakdown": {
+          "exec": 15
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "fb639e4f83e2387884d993d5262e1f0790a497e6cde6f24c4ba68fa079ba95cb",
+        "resultSHA256": "99ecbc83fff34d070db6cf0e649a87b7b8967c60ad039ab198dd0927fcbf1019",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "090c31466de070d408b3d0bdd1fce1f8dfeef36227e43e3065cd2ed77aad0882"
+        ],
+        "wallSecondsByTurn": [
+          161.22065674996702
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 338872,
+        "cached_input_tokens": 325188,
+        "output_tokens": 4281,
+        "reasoning_output_tokens": 121,
+        "uncached_input_tokens": 13684,
+        "cache_hit_rate": 0.9596189711749569,
+        "peak_input_tokens": 23070,
+        "requests": 18,
+        "turns": 1,
+        "wallSeconds": 163.3586324590142,
+        "nativeCompactions": 0,
+        "toolCalls": 17,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 22,
+        "checks": 22,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 23070,
+        "mean_request_input": 18826.222222222223,
+        "reward": 1.0,
+        "n_passed": 22,
+        "n_checks": 22,
+        "toolBreakdown": {
+          "exec": 17
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "a1babe7ba446ba6065457e1a0a728628f73fd9388291f8b028e820f37b7f114a",
+        "resultSHA256": "f8ce4be81def33b24fec5a05404bcdc5cb1708e37271ce4b8962b1026f76e135",
+        "configSHA256": "b21ff9076ab2150c248db1e6970a7610f00be15f05477b27324962d25592840b",
+        "promptTurnSHA256": [
+          "090c31466de070d408b3d0bdd1fce1f8dfeef36227e43e3065cd2ed77aad0882"
+        ],
+        "wallSecondsByTurn": [
+          163.3586324590142
+        ]
+      },
+      "id": "webuniverse-03875",
+      "suite": "frontend",
+      "promptSHA256": "090c31466de070d408b3d0bdd1fce1f8dfeef36227e43e3065cd2ed77aad0882",
+      "startSkewSeconds": 0.497,
+      "checkAgreement": {
+        "bothPass": 22,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 452769,
+        "cached_input_tokens": 432862,
+        "output_tokens": 5402,
+        "reasoning_output_tokens": 227,
+        "uncached_input_tokens": 19907,
+        "cache_hit_rate": 0.9560327672610095,
+        "peak_input_tokens": 29256,
+        "requests": 20,
+        "turns": 1,
+        "wallSeconds": 190.5958654169808,
+        "nativeCompactions": 0,
+        "toolCalls": 19,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 20,
+        "checks": 21,
+        "full": false,
+        "averageReward": 0.9523809523809523,
+        "failedCheckIDs": [
+          "sc_6"
+        ],
+        "verbatimTraces": 0,
+        "final_request_input": 29256,
+        "mean_request_input": 22638.45,
+        "reward": 0.9523809523809523,
+        "n_passed": 20,
+        "n_checks": 21,
+        "toolBreakdown": {
+          "exec": 19
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "864593b5c8047003bf855ef6d99248eee12515457cf73f3c4a7cdb07a674b764",
+        "resultSHA256": "fdf5ebe5bab20de6dac2820b5f472a9d0c7e6f7571753fcdf9a11d6c9aef2b95",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "3d557a9b25df139db7687af6c005b7a2db239f02a4018d3b3c5c320d3c970689"
+        ],
+        "wallSecondsByTurn": [
+          190.5958654169808
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 379476,
+        "cached_input_tokens": 363999,
+        "output_tokens": 5329,
+        "reasoning_output_tokens": 120,
+        "uncached_input_tokens": 15477,
+        "cache_hit_rate": 0.9592148120039212,
+        "peak_input_tokens": 24802,
+        "requests": 20,
+        "turns": 1,
+        "wallSeconds": 194.46491104195593,
+        "nativeCompactions": 0,
+        "toolCalls": 19,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 1,
+          "rawBytes": 6513,
+          "inlineBytes": 1625,
+          "savedBytes": 4888,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 20,
+        "checks": 21,
+        "full": false,
+        "averageReward": 0.9523809523809523,
+        "failedCheckIDs": [
+          "sc_6"
+        ],
+        "verbatimTraces": 0,
+        "final_request_input": 24802,
+        "mean_request_input": 18973.8,
+        "reward": 0.9523809523809523,
+        "n_passed": 20,
+        "n_checks": 21,
+        "toolBreakdown": {
+          "exec": 19
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "928f9058b6cf8100aff7334fe38f9706a595f77064cb2f29ae9d8179c408bd71",
+        "resultSHA256": "d1d8fd31f0f0e13175be2015bb87e4261e1ef42ffc4353dbbe96b885b36f3b99",
+        "configSHA256": "5a2c16dc3d5ac5617da5be88bb05d14e7fbe75e41ee8204502b1bda9ccec644a",
+        "promptTurnSHA256": [
+          "3d557a9b25df139db7687af6c005b7a2db239f02a4018d3b3c5c320d3c970689"
+        ],
+        "wallSecondsByTurn": [
+          194.46491104195593
+        ]
+      },
+      "id": "webuniverse-09595",
+      "suite": "frontend",
+      "promptSHA256": "3d557a9b25df139db7687af6c005b7a2db239f02a4018d3b3c5c320d3c970689",
+      "startSkewSeconds": 0.291,
+      "checkAgreement": {
+        "bothPass": 20,
+        "bothFail": [
+          "sc_6"
+        ],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 369081,
+        "cached_input_tokens": 344745,
+        "output_tokens": 6194,
+        "reasoning_output_tokens": 129,
+        "uncached_input_tokens": 24336,
+        "cache_hit_rate": 0.9340632544075691,
+        "peak_input_tokens": 33753,
+        "requests": 14,
+        "turns": 1,
+        "wallSeconds": 180.8922231660108,
+        "nativeCompactions": 0,
+        "toolCalls": 13,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 20,
+        "checks": 21,
+        "full": false,
+        "averageReward": 0.9523809523809523,
+        "failedCheckIDs": [
+          "vf_2"
+        ],
+        "verbatimTraces": 0,
+        "final_request_input": 33753,
+        "mean_request_input": 26362.928571428572,
+        "reward": 0.9523809523809523,
+        "n_passed": 20,
+        "n_checks": 21,
+        "toolBreakdown": {
+          "exec": 13
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "087c15ac58f0dd56816553398d77a18e436c4214cfff5d5cca3a1b350ab2813f",
+        "resultSHA256": "572f30dcf4d6da900dbb8d869cfd3baed253390f0af088f2b81b04a3334249c1",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "51f207e3d2bacba999257910f1c25da988f146fef5daa4b397812aab83d8abcd"
+        ],
+        "wallSecondsByTurn": [
+          180.8922231660108
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 419542,
+        "cached_input_tokens": 397771,
+        "output_tokens": 6460,
+        "reasoning_output_tokens": 97,
+        "uncached_input_tokens": 21771,
+        "cache_hit_rate": 0.9481076983949164,
+        "peak_input_tokens": 31176,
+        "requests": 18,
+        "turns": 1,
+        "wallSeconds": 211.8038316660095,
+        "nativeCompactions": 0,
+        "toolCalls": 17,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 1,
+        "shadow": {
+          "archivedOutputs": 2,
+          "rawBytes": 20366,
+          "inlineBytes": 5158,
+          "savedBytes": 15208,
+          "recallHits": 0,
+          "checkpoints": 1,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 20,
+        "checks": 21,
+        "full": false,
+        "averageReward": 0.9523809523809523,
+        "failedCheckIDs": [
+          "vf_2"
+        ],
+        "verbatimTraces": 0,
+        "final_request_input": 31176,
+        "mean_request_input": 23307.88888888889,
+        "reward": 0.9523809523809523,
+        "n_passed": 20,
+        "n_checks": 21,
+        "toolBreakdown": {
+          "exec": 17
+        },
+        "mcpActions": {
+          "checkpoint": 1
+        },
+        "attempts": 1,
+        "gradeSHA256": "b8606e5857e84031660b6c988a316da7763f33c104075f040a9c8aaf4bb4b086",
+        "resultSHA256": "0e782e41ff139d66dbb254df4a3670e6f6660f54098214c26e5603eb27443872",
+        "configSHA256": "4a67c08f9c9d37ac86f1721db9614c4edd94c98113615a1ab313fed98ec2a74a",
+        "promptTurnSHA256": [
+          "51f207e3d2bacba999257910f1c25da988f146fef5daa4b397812aab83d8abcd"
+        ],
+        "wallSecondsByTurn": [
+          211.8038316660095
+        ]
+      },
+      "id": "webuniverse-11860",
+      "suite": "frontend",
+      "promptSHA256": "51f207e3d2bacba999257910f1c25da988f146fef5daa4b397812aab83d8abcd",
+      "startSkewSeconds": 0.178,
+      "checkAgreement": {
+        "bothPass": 20,
+        "bothFail": [
+          "vf_2"
+        ],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 144786,
+        "cached_input_tokens": 132301,
+        "output_tokens": 3867,
+        "reasoning_output_tokens": 74,
+        "uncached_input_tokens": 12485,
+        "cache_hit_rate": 0.913769287085768,
+        "peak_input_tokens": 21920,
+        "requests": 8,
+        "turns": 1,
+        "wallSeconds": 109.96512983296998,
+        "nativeCompactions": 0,
+        "toolCalls": 7,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 21,
+        "checks": 21,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 21920,
+        "mean_request_input": 18098.25,
+        "reward": 1.0,
+        "n_passed": 21,
+        "n_checks": 21,
+        "toolBreakdown": {
+          "exec": 7
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "91e05a20ffcb4174e9aac485da93f5e784623ce3c68cded1f37f99da7be0c12c",
+        "resultSHA256": "38857167793e972a136b1660ec21ed9df771369d5ea61b196cbb238379569ce4",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "9ebae5e8e7950f1774624029ccd8663fe46e918f950273b3d4a755655257d34b"
+        ],
+        "wallSecondsByTurn": [
+          109.96512983296998
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 365800,
+        "cached_input_tokens": 352351,
+        "output_tokens": 3999,
+        "reasoning_output_tokens": 48,
+        "uncached_input_tokens": 13449,
+        "cache_hit_rate": 0.963234007654456,
+        "peak_input_tokens": 22785,
+        "requests": 20,
+        "turns": 1,
+        "wallSeconds": 162.05729833297664,
+        "nativeCompactions": 0,
+        "toolCalls": 19,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 1,
+          "rawBytes": 7170,
+          "inlineBytes": 1938,
+          "savedBytes": 5232,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 21,
+        "checks": 21,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 22785,
+        "mean_request_input": 18290.0,
+        "reward": 1.0,
+        "n_passed": 21,
+        "n_checks": 21,
+        "toolBreakdown": {
+          "exec": 19
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "7b0def3e4952429a6f08d41bd3d3e406943661e38314f173a993ebb09c8e4027",
+        "resultSHA256": "e0a892eb0094e27844d9b11fa66e27a50e103ead455ac000f0f17086a2cb4dab",
+        "configSHA256": "e99534cf19c92240c24519f63cfa1ca75ca57e49d4ef3bd8cdb6acc75a2e4375",
+        "promptTurnSHA256": [
+          "9ebae5e8e7950f1774624029ccd8663fe46e918f950273b3d4a755655257d34b"
+        ],
+        "wallSecondsByTurn": [
+          162.05729833297664
+        ]
+      },
+      "id": "webuniverse-04806",
+      "suite": "frontend",
+      "promptSHA256": "9ebae5e8e7950f1774624029ccd8663fe46e918f950273b3d4a755655257d34b",
+      "startSkewSeconds": 0.558,
+      "checkAgreement": {
+        "bothPass": 21,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 188714,
+        "cached_input_tokens": 174433,
+        "output_tokens": 3939,
+        "reasoning_output_tokens": 85,
+        "uncached_input_tokens": 14281,
+        "cache_hit_rate": 0.9243246394014223,
+        "peak_input_tokens": 23710,
+        "requests": 10,
+        "turns": 1,
+        "wallSeconds": 128.00746708299266,
+        "nativeCompactions": 0,
+        "toolCalls": 9,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 21,
+        "checks": 21,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 23710,
+        "mean_request_input": 18871.4,
+        "reward": 1.0,
+        "n_passed": 21,
+        "n_checks": 21,
+        "toolBreakdown": {
+          "exec": 9
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "4c021103829f40c3b557f54d545f9de1386ab12e295eeded78dc72ad6378dcf4",
+        "resultSHA256": "d0a9fa8ebc6fd054cf156923ff15209acdf3e93478c93645e12eb6cd8fc76ccd",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "b5962f8ce83319ea388b007501d8245aa4ef205c19f29b16608f5894519330d6"
+        ],
+        "wallSecondsByTurn": [
+          128.00746708299266
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 457049,
+        "cached_input_tokens": 442948,
+        "output_tokens": 4039,
+        "reasoning_output_tokens": 66,
+        "uncached_input_tokens": 14101,
+        "cache_hit_rate": 0.9691477281429344,
+        "peak_input_tokens": 23447,
+        "requests": 24,
+        "turns": 1,
+        "wallSeconds": 175.24011729098856,
+        "nativeCompactions": 0,
+        "toolCalls": 23,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 1,
+          "rawBytes": 7171,
+          "inlineBytes": 1772,
+          "savedBytes": 5399,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 21,
+        "checks": 21,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 23447,
+        "mean_request_input": 19043.708333333332,
+        "reward": 1.0,
+        "n_passed": 21,
+        "n_checks": 21,
+        "toolBreakdown": {
+          "exec": 23
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "11340b1751f7536dbcb07b58d3d70a7fdf178f608e5f285482ae3046df1e9e1e",
+        "resultSHA256": "7411a6be7798e56b7a235be7041eb8959b72e9c0fd15fd46a385b0d21b2f15f0",
+        "configSHA256": "edc5b72e67afe0587387428b828996e8c5e3e28ba71ebec7cda239558113a0fb",
+        "promptTurnSHA256": [
+          "b5962f8ce83319ea388b007501d8245aa4ef205c19f29b16608f5894519330d6"
+        ],
+        "wallSecondsByTurn": [
+          175.24011729098856
+        ]
+      },
+      "id": "webuniverse-12054",
+      "suite": "frontend",
+      "promptSHA256": "b5962f8ce83319ea388b007501d8245aa4ef205c19f29b16608f5894519330d6",
+      "startSkewSeconds": 0.297,
+      "checkAgreement": {
+        "bothPass": 21,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 381291,
+        "cached_input_tokens": 363868,
+        "output_tokens": 4874,
+        "reasoning_output_tokens": 88,
+        "uncached_input_tokens": 17423,
+        "cache_hit_rate": 0.9543052419280812,
+        "peak_input_tokens": 26696,
+        "requests": 18,
+        "turns": 1,
+        "wallSeconds": 174.47071437496925,
+        "nativeCompactions": 0,
+        "toolCalls": 17,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 20,
+        "checks": 20,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 26696,
+        "mean_request_input": 21182.833333333332,
+        "reward": 1.0,
+        "n_passed": 20,
+        "n_checks": 20,
+        "toolBreakdown": {
+          "exec": 17
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "db58d72d9e7d76f5761d5a8551377e0b62aabb84145e125b640b667b93bcf144",
+        "resultSHA256": "28a222bb62122a0eeeaad1ce7699931b0e6ce8b8015ba3e7f073a3180b20a84b",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "e2972e33cc12873517153b685f9b004f3d33e4ec067d902dc7462f91d9cb604e"
+        ],
+        "wallSecondsByTurn": [
+          174.47071437496925
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 326827,
+        "cached_input_tokens": 312822,
+        "output_tokens": 4299,
+        "reasoning_output_tokens": 98,
+        "uncached_input_tokens": 14005,
+        "cache_hit_rate": 0.9571485831953909,
+        "peak_input_tokens": 23372,
+        "requests": 17,
+        "turns": 1,
+        "wallSeconds": 158.29465516697383,
+        "nativeCompactions": 0,
+        "toolCalls": 16,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 1,
+          "rawBytes": 9590,
+          "inlineBytes": 1950,
+          "savedBytes": 7640,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 20,
+        "checks": 20,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 23372,
+        "mean_request_input": 19225.117647058825,
+        "reward": 1.0,
+        "n_passed": 20,
+        "n_checks": 20,
+        "toolBreakdown": {
+          "exec": 16
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "2fee46ed2eb7a31e640ca88ff1630b6e97d09e7ebfabef65bb38c5039f7d8c7c",
+        "resultSHA256": "7e69eb1bafc22078ac5f1f9682703854be592382318aca5c3206c381a95d0cf2",
+        "configSHA256": "380b73269a63024c76e59e2f06e266e27395f37dfc35cca89d53ea1fe198e277",
+        "promptTurnSHA256": [
+          "e2972e33cc12873517153b685f9b004f3d33e4ec067d902dc7462f91d9cb604e"
+        ],
+        "wallSecondsByTurn": [
+          158.29465516697383
+        ]
+      },
+      "id": "webuniverse-13500",
+      "suite": "frontend",
+      "promptSHA256": "e2972e33cc12873517153b685f9b004f3d33e4ec067d902dc7462f91d9cb604e",
+      "startSkewSeconds": 0.112,
+      "checkAgreement": {
+        "bothPass": 20,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 441937,
+        "cached_input_tokens": 420769,
+        "output_tokens": 5427,
+        "reasoning_output_tokens": 145,
+        "uncached_input_tokens": 21168,
+        "cache_hit_rate": 0.9521017701618104,
+        "peak_input_tokens": 30448,
+        "requests": 18,
+        "turns": 1,
+        "wallSeconds": 188.2724971669959,
+        "nativeCompactions": 0,
+        "toolCalls": 17,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 20,
+        "checks": 20,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 30448,
+        "mean_request_input": 24552.055555555555,
+        "reward": 1.0,
+        "n_passed": 20,
+        "n_checks": 20,
+        "toolBreakdown": {
+          "exec": 17
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "fb06cdd87f0803c0c6d4cb56209fa50583a354998338a9481813d30597b12f43",
+        "resultSHA256": "791d7e15fe2b83384d99e48b24ee9870c90cdd6666a69adcfecf1f86067b711f",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "3b2a4f546f931f2adc02cb4aca948441b601e73cf14b4b37481db0ce2ea07be7"
+        ],
+        "wallSecondsByTurn": [
+          188.2724971669959
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 358185,
+        "cached_input_tokens": 341410,
+        "output_tokens": 5335,
+        "reasoning_output_tokens": 122,
+        "uncached_input_tokens": 16775,
+        "cache_hit_rate": 0.9531666596870333,
+        "peak_input_tokens": 26180,
+        "requests": 18,
+        "turns": 1,
+        "wallSeconds": 175.08130287495442,
+        "nativeCompactions": 0,
+        "toolCalls": 17,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 2,
+          "rawBytes": 21931,
+          "inlineBytes": 3432,
+          "savedBytes": 18499,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 20,
+        "checks": 20,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 26180,
+        "mean_request_input": 19899.166666666668,
+        "reward": 1.0,
+        "n_passed": 20,
+        "n_checks": 20,
+        "toolBreakdown": {
+          "exec": 17
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "ac35fb51af7b091ef80281731925527d02150f89da92511742af8fb88c37a218",
+        "resultSHA256": "aff7291632fbb30d73032e1d2181d6bd213fcdb8c0df3dd66625b78f0b5a147f",
+        "configSHA256": "da314309ba61cc35e460f75474851aed405418cd0dd8d79173f287914f8d8d12",
+        "promptTurnSHA256": [
+          "3b2a4f546f931f2adc02cb4aca948441b601e73cf14b4b37481db0ce2ea07be7"
+        ],
+        "wallSecondsByTurn": [
+          175.08130287495442
+        ]
+      },
+      "id": "webuniverse-00841",
+      "suite": "frontend",
+      "promptSHA256": "3b2a4f546f931f2adc02cb4aca948441b601e73cf14b4b37481db0ce2ea07be7",
+      "startSkewSeconds": 0.191,
+      "checkAgreement": {
+        "bothPass": 20,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 183919,
+        "cached_input_tokens": 171749,
+        "output_tokens": 3325,
+        "reasoning_output_tokens": 28,
+        "uncached_input_tokens": 12170,
+        "cache_hit_rate": 0.9338295662764586,
+        "peak_input_tokens": 21553,
+        "requests": 10,
+        "turns": 1,
+        "wallSeconds": 113.17750279197935,
+        "nativeCompactions": 0,
+        "toolCalls": 9,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 19,
+        "checks": 19,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 21553,
+        "mean_request_input": 18391.9,
+        "reward": 1.0,
+        "n_passed": 19,
+        "n_checks": 19,
+        "toolBreakdown": {
+          "exec": 9
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "733fb5f9d8948a46ee17b455b7402e65c8d912869ea7613998e411383074b2a7",
+        "resultSHA256": "4c452273374a96654f55c6cf01a9f5172f4aad481c29099f8ebb86d85c10e8a7",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "76c253cd1d3b352dbb691149e66ed2cf28f5bec49c8496785f0ef75e74d866d9"
+        ],
+        "wallSecondsByTurn": [
+          113.17750279197935
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 351810,
+        "cached_input_tokens": 338404,
+        "output_tokens": 4064,
+        "reasoning_output_tokens": 62,
+        "uncached_input_tokens": 13406,
+        "cache_hit_rate": 0.9618942042579801,
+        "peak_input_tokens": 22780,
+        "requests": 20,
+        "turns": 1,
+        "wallSeconds": 159.47949670802336,
+        "nativeCompactions": 0,
+        "toolCalls": 19,
+        "mcpRecallCalls": 1,
+        "mcpCalls": 1,
+        "shadow": {
+          "archivedOutputs": 1,
+          "rawBytes": 14301,
+          "inlineBytes": 2453,
+          "savedBytes": 11848,
+          "recallHits": 1,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 19,
+        "checks": 19,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 22780,
+        "mean_request_input": 17590.5,
+        "reward": 1.0,
+        "n_passed": 19,
+        "n_checks": 19,
+        "toolBreakdown": {
+          "exec": 19
+        },
+        "mcpActions": {
+          "read": 1
+        },
+        "attempts": 1,
+        "gradeSHA256": "4bb33bec8dae5ed4b8eabc522f075ab746cbfb6b42dc2ee7655a75ced99840f1",
+        "resultSHA256": "c977966e8ae701b7912b9bb58ede6286e26e9e24ea5c9830cde60f43de0c4c9d",
+        "configSHA256": "ae3b238f86f0f3a0cade97c9adbc84de7533e0c1501b9081e9bec908229f6870",
+        "promptTurnSHA256": [
+          "76c253cd1d3b352dbb691149e66ed2cf28f5bec49c8496785f0ef75e74d866d9"
+        ],
+        "wallSecondsByTurn": [
+          159.47949670802336
+        ]
+      },
+      "id": "webuniverse-12954",
+      "suite": "frontend",
+      "promptSHA256": "76c253cd1d3b352dbb691149e66ed2cf28f5bec49c8496785f0ef75e74d866d9",
+      "startSkewSeconds": 0.14,
+      "checkAgreement": {
+        "bothPass": 19,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 188957,
+        "cached_input_tokens": 171559,
+        "output_tokens": 3853,
+        "reasoning_output_tokens": 25,
+        "uncached_input_tokens": 17398,
+        "cache_hit_rate": 0.90792614192647,
+        "peak_input_tokens": 26830,
+        "requests": 9,
+        "turns": 1,
+        "wallSeconds": 111.87458725000033,
+        "nativeCompactions": 0,
+        "toolCalls": 8,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 18,
+        "checks": 18,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 26830,
+        "mean_request_input": 20995.222222222223,
+        "reward": 1.0,
+        "n_passed": 18,
+        "n_checks": 18,
+        "toolBreakdown": {
+          "exec": 8
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "6d0c253ead70b043677d53454c38f4313e50a46646bab600674618861e529663",
+        "resultSHA256": "11549f01ec5e30480d731f91d308a500205a414d91bee82d34a2ea54fa8c7720",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "9dd8240a3b0edca66573d31cb6b9a22bb18bdffbeef844a252b0578e53811cb3"
+        ],
+        "wallSecondsByTurn": [
+          111.87458725000033
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 224374,
+        "cached_input_tokens": 209379,
+        "output_tokens": 4315,
+        "reasoning_output_tokens": 50,
+        "uncached_input_tokens": 14995,
+        "cache_hit_rate": 0.9331696185832583,
+        "peak_input_tokens": 24434,
+        "requests": 12,
+        "turns": 1,
+        "wallSeconds": 147.01528716704343,
+        "nativeCompactions": 0,
+        "toolCalls": 11,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 2,
+          "rawBytes": 35359,
+          "inlineBytes": 5690,
+          "savedBytes": 29669,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 18,
+        "checks": 18,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 24434,
+        "mean_request_input": 18697.833333333332,
+        "reward": 1.0,
+        "n_passed": 18,
+        "n_checks": 18,
+        "toolBreakdown": {
+          "exec": 11
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "6c11fd190548d64317e177aaead4c4a78d93173e15c467fc538088cac39aba7c",
+        "resultSHA256": "73b13f832f9978486f089ae38c2e9e802d4f353e260f2433093515ecf9677bbb",
+        "configSHA256": "8bb14616bdf55b7e001f36b1d57c203531ca30e10e747ad6a184f50f4ec6162f",
+        "promptTurnSHA256": [
+          "9dd8240a3b0edca66573d31cb6b9a22bb18bdffbeef844a252b0578e53811cb3"
+        ],
+        "wallSecondsByTurn": [
+          147.01528716704343
+        ]
+      },
+      "id": "webuniverse-11099",
+      "suite": "frontend",
+      "promptSHA256": "9dd8240a3b0edca66573d31cb6b9a22bb18bdffbeef844a252b0578e53811cb3",
+      "startSkewSeconds": 0.121,
+      "checkAgreement": {
+        "bothPass": 18,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 373065,
+        "cached_input_tokens": 354111,
+        "output_tokens": 4239,
+        "reasoning_output_tokens": 78,
+        "uncached_input_tokens": 18954,
+        "cache_hit_rate": 0.949193840215512,
+        "peak_input_tokens": 28321,
+        "requests": 16,
+        "turns": 1,
+        "wallSeconds": 136.7605958339991,
+        "nativeCompactions": 0,
+        "toolCalls": 15,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 18,
+        "checks": 18,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 28321,
+        "mean_request_input": 23316.5625,
+        "reward": 1.0,
+        "n_passed": 18,
+        "n_checks": 18,
+        "toolBreakdown": {
+          "exec": 15
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "0d39bb855995a990e5c0f9b739dd988ff77ab736f68e4850cd8bd160b630c6ae",
+        "resultSHA256": "a26c15521100984951b8483fecc1426b68d0cbb5e9d871cb181b481ecbfdec0f",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "266521b526e70642bc8618f7f8a5f0f43edc6ffe9e0c55fac098685f7a05d341"
+        ],
+        "wallSecondsByTurn": [
+          136.7605958339991
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 377599,
+        "cached_input_tokens": 362666,
+        "output_tokens": 4696,
+        "reasoning_output_tokens": 93,
+        "uncached_input_tokens": 14933,
+        "cache_hit_rate": 0.9604527554363227,
+        "peak_input_tokens": 24238,
+        "requests": 20,
+        "turns": 1,
+        "wallSeconds": 163.8164412920014,
+        "nativeCompactions": 0,
+        "toolCalls": 19,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 2,
+          "rawBytes": 20447,
+          "inlineBytes": 4288,
+          "savedBytes": 16159,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 18,
+        "checks": 18,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 24238,
+        "mean_request_input": 18879.95,
+        "reward": 1.0,
+        "n_passed": 18,
+        "n_checks": 18,
+        "toolBreakdown": {
+          "exec": 19
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "ad12c5059624f29dceb33b60a00c569928b51ba61a5accb233af08a05d3bfffa",
+        "resultSHA256": "1f471c4ce86bbcf64a66080eebecde05028de1369ae107e471b0096dcfee751a",
+        "configSHA256": "93af65af31c2ff9852968783c0176683d9617f299149cc99522b21439e8d0319",
+        "promptTurnSHA256": [
+          "266521b526e70642bc8618f7f8a5f0f43edc6ffe9e0c55fac098685f7a05d341"
+        ],
+        "wallSecondsByTurn": [
+          163.8164412920014
+        ]
+      },
+      "id": "webuniverse-06559",
+      "suite": "frontend",
+      "promptSHA256": "266521b526e70642bc8618f7f8a5f0f43edc6ffe9e0c55fac098685f7a05d341",
+      "startSkewSeconds": 0.292,
+      "checkAgreement": {
+        "bothPass": 18,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 139187,
+        "cached_input_tokens": 127947,
+        "output_tokens": 2964,
+        "reasoning_output_tokens": 37,
+        "uncached_input_tokens": 11240,
+        "cache_hit_rate": 0.9192453318197821,
+        "peak_input_tokens": 20675,
+        "requests": 8,
+        "turns": 1,
+        "wallSeconds": 94.54025554098189,
+        "nativeCompactions": 0,
+        "toolCalls": 7,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 18,
+        "checks": 18,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 20675,
+        "mean_request_input": 17398.375,
+        "reward": 1.0,
+        "n_passed": 18,
+        "n_checks": 18,
+        "toolBreakdown": {
+          "exec": 7
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "469fecd3f6ce69c64df690983e14b77f36f97adc31c503ee8ae909880026c3b4",
+        "resultSHA256": "0bd66171fa1e92e585b0ed6e29856908dd56464e99525c8411b807e65acd11a5",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "bffc4aa281cddfa9ddca89b4d7c5eb24cd54d87f4a03bef69f341aa7f4f645b8"
+        ],
+        "wallSecondsByTurn": [
+          94.54025554098189
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 292694,
+        "cached_input_tokens": 278766,
+        "output_tokens": 3929,
+        "reasoning_output_tokens": 36,
+        "uncached_input_tokens": 13928,
+        "cache_hit_rate": 0.9524144669859991,
+        "peak_input_tokens": 23269,
+        "requests": 16,
+        "turns": 1,
+        "wallSeconds": 151.48481258295942,
+        "nativeCompactions": 0,
+        "toolCalls": 15,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 1,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 1,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 18,
+        "checks": 18,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 23269,
+        "mean_request_input": 18293.375,
+        "reward": 1.0,
+        "n_passed": 18,
+        "n_checks": 18,
+        "toolBreakdown": {
+          "exec": 15
+        },
+        "mcpActions": {
+          "checkpoint": 1
+        },
+        "attempts": 1,
+        "gradeSHA256": "9cb4a00368001b1cce11401c4a11a4e1797bdfb4a7798f62e18d432fbb963da2",
+        "resultSHA256": "67f2908c3f307f10de735a8da174462ee207b72876ff345b16ecde2a23bf4544",
+        "configSHA256": "0d68bca52bc3b5290dfee8cbeaa8488ebb8b1ccee4a98b6a4fa9c66b86326e2b",
+        "promptTurnSHA256": [
+          "bffc4aa281cddfa9ddca89b4d7c5eb24cd54d87f4a03bef69f341aa7f4f645b8"
+        ],
+        "wallSecondsByTurn": [
+          151.48481258295942
+        ]
+      },
+      "id": "webuniverse-06972",
+      "suite": "frontend",
+      "promptSHA256": "bffc4aa281cddfa9ddca89b4d7c5eb24cd54d87f4a03bef69f341aa7f4f645b8",
+      "startSkewSeconds": 0.403,
+      "checkAgreement": {
+        "bothPass": 18,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 290957,
+        "cached_input_tokens": 274869,
+        "output_tokens": 2886,
+        "reasoning_output_tokens": 62,
+        "uncached_input_tokens": 16088,
+        "cache_hit_rate": 0.9447066061308028,
+        "peak_input_tokens": 25461,
+        "requests": 14,
+        "turns": 1,
+        "wallSeconds": 119.24722537503112,
+        "nativeCompactions": 0,
+        "toolCalls": 13,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 18,
+        "checks": 18,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 25461,
+        "mean_request_input": 20782.64285714286,
+        "reward": 1.0,
+        "n_passed": 18,
+        "n_checks": 18,
+        "toolBreakdown": {
+          "exec": 13
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "5f986fb712152faf46f8c2e6b93962fae4817558956945193f270b79f2313669",
+        "resultSHA256": "68ac38d82a7211ca0469139712e4c7b5aa800ecaab63027531f68d5ae1ed4d49",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "d3f92357e939a7b7c1e03c6816b8b7bab2726f57455312af8b81e9df122306c4"
+        ],
+        "wallSecondsByTurn": [
+          119.24722537503112
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 316477,
+        "cached_input_tokens": 300722,
+        "output_tokens": 3616,
+        "reasoning_output_tokens": 32,
+        "uncached_input_tokens": 15755,
+        "cache_hit_rate": 0.9502175513544429,
+        "peak_input_tokens": 25144,
+        "requests": 17,
+        "turns": 1,
+        "wallSeconds": 141.16004966699984,
+        "nativeCompactions": 0,
+        "toolCalls": 16,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 18,
+        "checks": 18,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 25144,
+        "mean_request_input": 18616.29411764706,
+        "reward": 1.0,
+        "n_passed": 18,
+        "n_checks": 18,
+        "toolBreakdown": {
+          "exec": 16
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "a461e762cfdbef484f7779a5a48cd3dc1dd56d8093a75ebe62fe06b7d9249c22",
+        "resultSHA256": "b696327456ad5e0a622f1f3d30bf7a556d135d8026f4567f49dd01a38fa30c8d",
+        "configSHA256": "f8b9da535395e1855a27285bcdae5c04814dcdcbb899e1b4a9610e18bf66ffa5",
+        "promptTurnSHA256": [
+          "d3f92357e939a7b7c1e03c6816b8b7bab2726f57455312af8b81e9df122306c4"
+        ],
+        "wallSecondsByTurn": [
+          141.16004966699984
+        ]
+      },
+      "id": "webuniverse-09805",
+      "suite": "frontend",
+      "promptSHA256": "d3f92357e939a7b7c1e03c6816b8b7bab2726f57455312af8b81e9df122306c4",
+      "startSkewSeconds": 0.225,
+      "checkAgreement": {
+        "bothPass": 18,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 342750,
+        "cached_input_tokens": 326993,
+        "output_tokens": 3456,
+        "reasoning_output_tokens": 54,
+        "uncached_input_tokens": 15757,
+        "cache_hit_rate": 0.9540277169948942,
+        "peak_input_tokens": 25127,
+        "requests": 16,
+        "turns": 1,
+        "wallSeconds": 134.54816454200773,
+        "nativeCompactions": 0,
+        "toolCalls": 15,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 17,
+        "checks": 17,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 25127,
+        "mean_request_input": 21421.875,
+        "reward": 1.0,
+        "n_passed": 17,
+        "n_checks": 17,
+        "toolBreakdown": {
+          "exec": 15
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "fa31f53af9766fc9a4374bf77183bc73ade801d1ee6e285c52c672964a0a7489",
+        "resultSHA256": "a0a27a0cbcaf276ebc713c59285e99362aa520e18033de6357a8761953199491",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "013ea13d0bd5df752cebf8fc738445a75e3721e825c96770e474e62edad95370"
+        ],
+        "wallSecondsByTurn": [
+          134.54816454200773
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 413540,
+        "cached_input_tokens": 398430,
+        "output_tokens": 4291,
+        "reasoning_output_tokens": 30,
+        "uncached_input_tokens": 15110,
+        "cache_hit_rate": 0.9634618174783576,
+        "peak_input_tokens": 24443,
+        "requests": 21,
+        "turns": 1,
+        "wallSeconds": 164.16990083397832,
+        "nativeCompactions": 0,
+        "toolCalls": 20,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 2,
+          "rawBytes": 21471,
+          "inlineBytes": 3113,
+          "savedBytes": 18358,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 17,
+        "checks": 17,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 24443,
+        "mean_request_input": 19692.380952380954,
+        "reward": 1.0,
+        "n_passed": 17,
+        "n_checks": 17,
+        "toolBreakdown": {
+          "exec": 20
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "821669f0cd122714eb9a1cc8931e9efd40f2f09c41c379d8dbf238ce52fde2ee",
+        "resultSHA256": "0e967d935c011a776376dd080939a977ddd136ba9595b9ff3ddf3243810b1c19",
+        "configSHA256": "a8b027637fe0d4b020dd6d57e24dba9739a65e17c97b89a41ddac5bd1073feb2",
+        "promptTurnSHA256": [
+          "013ea13d0bd5df752cebf8fc738445a75e3721e825c96770e474e62edad95370"
+        ],
+        "wallSecondsByTurn": [
+          164.16990083397832
+        ]
+      },
+      "id": "webuniverse-12059",
+      "suite": "frontend",
+      "promptSHA256": "013ea13d0bd5df752cebf8fc738445a75e3721e825c96770e474e62edad95370",
+      "startSkewSeconds": 0.253,
+      "checkAgreement": {
+        "bothPass": 17,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 191854,
+        "cached_input_tokens": 179973,
+        "output_tokens": 3460,
+        "reasoning_output_tokens": 28,
+        "uncached_input_tokens": 11881,
+        "cache_hit_rate": 0.938072701116474,
+        "peak_input_tokens": 21323,
+        "requests": 11,
+        "turns": 1,
+        "wallSeconds": 110.2796172919916,
+        "nativeCompactions": 0,
+        "toolCalls": 10,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 17,
+        "checks": 17,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 21323,
+        "mean_request_input": 17441.272727272728,
+        "reward": 1.0,
+        "n_passed": 17,
+        "n_checks": 17,
+        "toolBreakdown": {
+          "exec": 10
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "cb8ab4142956dc73dc29c315a310ae0b22041e447dff4e0528fb5926ba3e31fa",
+        "resultSHA256": "44d9af6ca62eca612e119e284f08318e2f781432ca2d511bf6b2d75f1c66444e",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "1579c4286133313883685a939a86715ee6552ef05eced5419411f7d7d8711ba6"
+        ],
+        "wallSecondsByTurn": [
+          110.2796172919916
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 287977,
+        "cached_input_tokens": 272839,
+        "output_tokens": 3692,
+        "reasoning_output_tokens": 44,
+        "uncached_input_tokens": 15138,
+        "cache_hit_rate": 0.9474333019650875,
+        "peak_input_tokens": 24552,
+        "requests": 15,
+        "turns": 1,
+        "wallSeconds": 138.98841412499314,
+        "nativeCompactions": 0,
+        "toolCalls": 14,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 3,
+          "rawBytes": 46887,
+          "inlineBytes": 8856,
+          "savedBytes": 38031,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 17,
+        "checks": 17,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 24552,
+        "mean_request_input": 19198.466666666667,
+        "reward": 1.0,
+        "n_passed": 17,
+        "n_checks": 17,
+        "toolBreakdown": {
+          "exec": 14
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "5e29fb6b7d54fa1c8a3274825fe58c07c1da3d1731313ec6c46c9fa354c17977",
+        "resultSHA256": "2143b5828fcfe1e51e9b47f165c08e76ad7c4ae8c3c8f7f30cd4d7250276fc0f",
+        "configSHA256": "db24442d3965d1798dd790aef4f272005f238e67da5fc25beb770b10ec62fcfe",
+        "promptTurnSHA256": [
+          "1579c4286133313883685a939a86715ee6552ef05eced5419411f7d7d8711ba6"
+        ],
+        "wallSecondsByTurn": [
+          138.98841412499314
+        ]
+      },
+      "id": "webuniverse-05683",
+      "suite": "frontend",
+      "promptSHA256": "1579c4286133313883685a939a86715ee6552ef05eced5419411f7d7d8711ba6",
+      "startSkewSeconds": 0.391,
+      "checkAgreement": {
+        "bothPass": 17,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 210846,
+        "cached_input_tokens": 196392,
+        "output_tokens": 3332,
+        "reasoning_output_tokens": 82,
+        "uncached_input_tokens": 14454,
+        "cache_hit_rate": 0.9314475968242224,
+        "peak_input_tokens": 23880,
+        "requests": 11,
+        "turns": 1,
+        "wallSeconds": 116.81011804100126,
+        "nativeCompactions": 0,
+        "toolCalls": 10,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 17,
+        "checks": 17,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 23880,
+        "mean_request_input": 19167.81818181818,
+        "reward": 1.0,
+        "n_passed": 17,
+        "n_checks": 17,
+        "toolBreakdown": {
+          "exec": 10
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "aa752e0f232cc70a4f54af95b21b6ae21caf8a4f4d940ec1c3831b5c3ec9051b",
+        "resultSHA256": "f57255b61fd1e7386ba08bcc046f21060b20fdfc1f55dc1097316685d53be1ce",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "579763dbe6a75ea3f0d4dbd69c5d4fc70bafa093b3c91acbd19b229de69c80d6"
+        ],
+        "wallSecondsByTurn": [
+          116.81011804100126
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 230202,
+        "cached_input_tokens": 217677,
+        "output_tokens": 3454,
+        "reasoning_output_tokens": 46,
+        "uncached_input_tokens": 12525,
+        "cache_hit_rate": 0.9455912633252535,
+        "peak_input_tokens": 21945,
+        "requests": 13,
+        "turns": 1,
+        "wallSeconds": 122.31160791701404,
+        "nativeCompactions": 0,
+        "toolCalls": 12,
+        "mcpRecallCalls": 1,
+        "mcpCalls": 1,
+        "shadow": {
+          "archivedOutputs": 1,
+          "rawBytes": 16400,
+          "inlineBytes": 2460,
+          "savedBytes": 13940,
+          "recallHits": 1,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 17,
+        "checks": 17,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 21945,
+        "mean_request_input": 17707.846153846152,
+        "reward": 1.0,
+        "n_passed": 17,
+        "n_checks": 17,
+        "toolBreakdown": {
+          "exec": 12
+        },
+        "mcpActions": {
+          "read": 1
+        },
+        "attempts": 1,
+        "gradeSHA256": "4bc799bde0642c7f9ff622bc8ded47e5995b5791497b7e2a587e4d326da98c39",
+        "resultSHA256": "d11dd0503f04d06ada136d8f7b8a3ed24e97af29b18a22eb4a33afb496ea2407",
+        "configSHA256": "62538193f448cd5ed2e89365569ed04650e6bf562151520620571d49eb7a96f7",
+        "promptTurnSHA256": [
+          "579763dbe6a75ea3f0d4dbd69c5d4fc70bafa093b3c91acbd19b229de69c80d6"
+        ],
+        "wallSecondsByTurn": [
+          122.31160791701404
+        ]
+      },
+      "id": "webuniverse-14033",
+      "suite": "frontend",
+      "promptSHA256": "579763dbe6a75ea3f0d4dbd69c5d4fc70bafa093b3c91acbd19b229de69c80d6",
+      "startSkewSeconds": 0.494,
+      "checkAgreement": {
+        "bothPass": 17,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 183355,
+        "cached_input_tokens": 161608,
+        "output_tokens": 2102,
+        "reasoning_output_tokens": 46,
+        "uncached_input_tokens": 21747,
+        "cache_hit_rate": 0.8813940170707099,
+        "peak_input_tokens": 31201,
+        "requests": 7,
+        "turns": 1,
+        "wallSeconds": 66.99113841698272,
+        "nativeCompactions": 0,
+        "toolCalls": 6,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 17,
+        "checks": 17,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 31201,
+        "mean_request_input": 26193.571428571428,
+        "reward": 1.0,
+        "n_passed": 17,
+        "n_checks": 17,
+        "toolBreakdown": {
+          "exec": 6
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "cc3b375f0e44c985db31ecb8af1af53150c134e5ac4a97de13e919453b1e9f62",
+        "resultSHA256": "47a870ecd6a28a3e35721a4050361631a9da43636ae7f1f80104e5744e7a507e",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "4d147fec60b95905d73fd0fc784f568140ed77cbd1b4a5fe2de2d8525f67c372"
+        ],
+        "wallSecondsByTurn": [
+          66.99113841698272
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 137077,
+        "cached_input_tokens": 127290,
+        "output_tokens": 2208,
+        "reasoning_output_tokens": 40,
+        "uncached_input_tokens": 9787,
+        "cache_hit_rate": 0.9286021725015867,
+        "peak_input_tokens": 19235,
+        "requests": 9,
+        "turns": 1,
+        "wallSeconds": 74.22542962501757,
+        "nativeCompactions": 0,
+        "toolCalls": 8,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 2,
+          "rawBytes": 33772,
+          "inlineBytes": 4326,
+          "savedBytes": 29446,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 17,
+        "checks": 17,
+        "full": true,
+        "averageReward": 1.0,
+        "failedCheckIDs": [],
+        "verbatimTraces": 0,
+        "final_request_input": 19235,
+        "mean_request_input": 15230.777777777777,
+        "reward": 1.0,
+        "n_passed": 17,
+        "n_checks": 17,
+        "toolBreakdown": {
+          "exec": 8
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "36261ce40f56dfe7168455fe8a7c717170750dc917a02772d917bc8496dd5c48",
+        "resultSHA256": "19220bf7404601a5e774927cdb34680bdacf0dd64a0a6af46016a94cb504b667",
+        "configSHA256": "da1d98613ed4ea05f1da6829b1d9f912d8558bb87b602c0b95d1738dae6b0be5",
+        "promptTurnSHA256": [
+          "4d147fec60b95905d73fd0fc784f568140ed77cbd1b4a5fe2de2d8525f67c372"
+        ],
+        "wallSecondsByTurn": [
+          74.22542962501757
+        ]
+      },
+      "id": "webuniverse-10340",
+      "suite": "frontend",
+      "promptSHA256": "4d147fec60b95905d73fd0fc784f568140ed77cbd1b4a5fe2de2d8525f67c372",
+      "startSkewSeconds": 0.37,
+      "checkAgreement": {
+        "bothPass": 17,
+        "bothFail": [],
+        "stockOnlyPass": [],
+        "liveOnlyPass": []
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 545497,
+        "cached_input_tokens": 524216,
+        "output_tokens": 5770,
+        "reasoning_output_tokens": 190,
+        "uncached_input_tokens": 21281,
+        "cache_hit_rate": 0.960987869777469,
+        "peak_input_tokens": 30590,
+        "requests": 23,
+        "turns": 1,
+        "wallSeconds": 199.5493930419907,
+        "nativeCompactions": 0,
+        "toolCalls": 22,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 14,
+        "checks": 16,
+        "full": false,
+        "averageReward": 0.875,
+        "failedCheckIDs": [
+          "tc_3",
+          "cm_1"
+        ],
+        "verbatimTraces": 0,
+        "final_request_input": 30590,
+        "mean_request_input": 23717.260869565216,
+        "reward": 0.875,
+        "n_passed": 14,
+        "n_checks": 16,
+        "toolBreakdown": {
+          "exec": 22
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "5aa51dead98da9110b8a79a3f53a8ff06eee4d2bdf0df93f5a0349bf33e5f095",
+        "resultSHA256": "5ee0dcdebf2ecf2f2753074a1a4d8fee97ffefd8e517ec5d0841f063a40a061d",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "ada34bbfa589bad79add89a9487f59c06e68df022f66fefdca3cf4948e024f7e"
+        ],
+        "wallSecondsByTurn": [
+          199.5493930419907
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 467423,
+        "cached_input_tokens": 448740,
+        "output_tokens": 5340,
+        "reasoning_output_tokens": 94,
+        "uncached_input_tokens": 18683,
+        "cache_hit_rate": 0.9600297803060611,
+        "peak_input_tokens": 27896,
+        "requests": 22,
+        "turns": 1,
+        "wallSeconds": 198.12605379195884,
+        "nativeCompactions": 0,
+        "toolCalls": 21,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 1,
+          "rawBytes": 8094,
+          "inlineBytes": 1873,
+          "savedBytes": 6221,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 15,
+        "checks": 16,
+        "full": false,
+        "averageReward": 0.9375,
+        "failedCheckIDs": [
+          "cm_1"
+        ],
+        "verbatimTraces": 0,
+        "final_request_input": 27896,
+        "mean_request_input": 21246.5,
+        "reward": 0.9375,
+        "n_passed": 15,
+        "n_checks": 16,
+        "toolBreakdown": {
+          "exec": 21
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "a37099ed5e0a73068051a808e038e75dbbc8362bdf508fcb0b0d87b5d149582f",
+        "resultSHA256": "b358735fa989cfe43ec8ad8509a8bb407d1ee36a3d6ac30fa102e94bf98d880e",
+        "configSHA256": "02f3876d3502caac3b7fac7f01ab068ff2ff4638e36c19cbe3fa3a5c1bfdee5b",
+        "promptTurnSHA256": [
+          "ada34bbfa589bad79add89a9487f59c06e68df022f66fefdca3cf4948e024f7e"
+        ],
+        "wallSecondsByTurn": [
+          198.12605379195884
+        ]
+      },
+      "id": "webuniverse-08083",
+      "suite": "frontend",
+      "promptSHA256": "ada34bbfa589bad79add89a9487f59c06e68df022f66fefdca3cf4948e024f7e",
+      "startSkewSeconds": 0.04,
+      "checkAgreement": {
+        "bothPass": 14,
+        "bothFail": [
+          "cm_1"
+        ],
+        "stockOnlyPass": [],
+        "liveOnlyPass": [
+          "tc_3"
+        ]
+      }
+    },
+    {
+      "stock": {
+        "clean": true,
+        "input_tokens": 254188,
+        "cached_input_tokens": 241705,
+        "output_tokens": 2988,
+        "reasoning_output_tokens": 45,
+        "uncached_input_tokens": 12483,
+        "cache_hit_rate": 0.9508906793397013,
+        "peak_input_tokens": 21887,
+        "requests": 14,
+        "turns": 1,
+        "wallSeconds": 109.7464956669719,
+        "nativeCompactions": 0,
+        "toolCalls": 13,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 0,
+          "rawBytes": 0,
+          "inlineBytes": 0,
+          "savedBytes": 0,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 14,
+        "checks": 16,
+        "full": false,
+        "averageReward": 0.875,
+        "failedCheckIDs": [
+          "tc_3",
+          "sc_2"
+        ],
+        "verbatimTraces": 0,
+        "final_request_input": 21887,
+        "mean_request_input": 18156.285714285714,
+        "reward": 0.875,
+        "n_passed": 14,
+        "n_checks": 16,
+        "toolBreakdown": {
+          "exec": 13
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "5023e60a683b1202b7c67372488207360e6bd1039d67087e1e659bc0b9e82080",
+        "resultSHA256": "115e179830cb1c91145d942042c78df365cc1a5760c3619af19b4e086453ba58",
+        "configSHA256": "35fd9f17567b6df70cc28c937806cf93b5a7e374d11da6c4870acc2801172bb4",
+        "promptTurnSHA256": [
+          "9a3a25e845addf81ca7d4850d1206c8d4c912a7b850bd34f1f9f7c678bf66202"
+        ],
+        "wallSecondsByTurn": [
+          109.7464956669719
+        ]
+      },
+      "live-compact": {
+        "clean": true,
+        "input_tokens": 312356,
+        "cached_input_tokens": 299995,
+        "output_tokens": 4046,
+        "reasoning_output_tokens": 105,
+        "uncached_input_tokens": 12361,
+        "cache_hit_rate": 0.9604265645609497,
+        "peak_input_tokens": 21732,
+        "requests": 18,
+        "turns": 1,
+        "wallSeconds": 152.38901324995095,
+        "nativeCompactions": 0,
+        "toolCalls": 17,
+        "mcpRecallCalls": 0,
+        "mcpCalls": 0,
+        "shadow": {
+          "archivedOutputs": 1,
+          "rawBytes": 6669,
+          "inlineBytes": 2296,
+          "savedBytes": 4373,
+          "recallHits": 0,
+          "checkpoints": 0,
+          "compactions": 0
+        },
+        "traceCommands": 0,
+        "passed": 15,
+        "checks": 16,
+        "full": false,
+        "averageReward": 0.9375,
+        "failedCheckIDs": [
+          "tc_3"
+        ],
+        "verbatimTraces": 0,
+        "final_request_input": 21732,
+        "mean_request_input": 17353.11111111111,
+        "reward": 0.9375,
+        "n_passed": 15,
+        "n_checks": 16,
+        "toolBreakdown": {
+          "exec": 17
+        },
+        "mcpActions": {},
+        "attempts": 1,
+        "gradeSHA256": "ccfd5dd17097a15a12203aff682ccc9bc871bebeffdb3f5c7daeda83cefe6f82",
+        "resultSHA256": "f01ccc43318f0bc0b6a2487cbb76111cd80f627360cfeab57f010646a865890b",
+        "configSHA256": "d02e0327d06b3e7feafc19de9adbacbac6ce62df39e0088a1c8e52eea9893ff4",
+        "promptTurnSHA256": [
+          "9a3a25e845addf81ca7d4850d1206c8d4c912a7b850bd34f1f9f7c678bf66202"
+        ],
+        "wallSecondsByTurn": [
+          152.38901324995095
+        ]
+      },
+      "id": "webuniverse-00219",
+      "suite": "frontend",
+      "promptSHA256": "9a3a25e845addf81ca7d4850d1206c8d4c912a7b850bd34f1f9f7c678bf66202",
+      "startSkewSeconds": 0.462,
+      "checkAgreement": {
+        "bothPass": 14,
+        "bothFail": [
+          "tc_3"
+        ],
+        "stockOnlyPass": [],
+        "liveOnlyPass": [
+          "sc_2"
+        ]
+      }
+    }
+  ]
+}
