@@ -42,7 +42,7 @@ The packaged plugin is a template. Use the manager to materialize its runtime, a
 | --- | --- | ---: | ---: | ---: | ---: |
 | [Backend · 6](docs/benchmark/charts/benchmark-codex-gpt63astra-backend.png) | 276 → 276 | -38.48% | -28.35% | -44.43% | +42.36% |
 | [Frontend · 20](docs/benchmark/charts/benchmark-codex-gpt63astra-frontend.png) | 384 → 386 (+2) | +21.06% | -9.29% | -7.63% | +17.94% |
-| Combined · 26 | 660 → 662 | -28.09% | -19.03% | -44.43% | +29.08% |
+| [Combined · 26](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png) | 660 → 662 | -28.09% | -19.03% | -44.43% | +29.08% |
 
 Uncached input fell from 677,116 to 548,279 tokens. Aggregate cache hit rate fell from 97.95% to 97.69%. The two extra checks came from separate frontend tasks. One pair per task cannot establish a repeatable quality gain.
 
@@ -52,7 +52,11 @@ We estimate equivalent API and quota cost in uncached input tokens using `1× un
 
 Counting input alone gives 37.45% and 26.67% savings, respectively. Across both accounting methods, the bounds rounded outward to one decimal are **33.2%–37.5%** for backend and **20.8%–26.7%** overall. Actual billing and quota usage depend on the service terms.
 
-![Stock and Live Compact paired results](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png)
+![Backend eight-turn marathon paired results](docs/benchmark/charts/benchmark-codex-gpt63astra-backend.png)
+
+![Frontend WebUniverse fixed20 paired results](docs/benchmark/charts/benchmark-codex-gpt63astra-frontend.png)
+
+![Combined overview paired results](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png)
 
 [Full report and task pairs](docs/benchmark/BENCHMARK-REPORT.md) · [Metrics JSON](docs/benchmark/summary-metrics.json)
 

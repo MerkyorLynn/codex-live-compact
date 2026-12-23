@@ -43,7 +43,7 @@ node bin/codex-live-compact.js doctor --json
 | --- | --- | ---: | ---: | ---: | ---: |
 | [Backend · 6](docs/benchmark/charts/benchmark-codex-gpt63astra-backend.png) | 276 → 276 | -38.48% | -28.35% | -44.43% | +42.36% |
 | [Frontend · 20](docs/benchmark/charts/benchmark-codex-gpt63astra-frontend.png) | 384 → 386 (+2) | +21.06% | -9.29% | -7.63% | +17.94% |
-| Combined · 26 | 660 → 662 | -28.09% | -19.03% | -44.43% | +29.08% |
+| [Combined · 26](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png) | 660 → 662 | -28.09% | -19.03% | -44.43% | +29.08% |
 
 合计未缓存输入从 677,116 降至 548,279，缓存命中率从 97.95% 降至 97.69%。两项增分来自不同前端任务，单次配对不足以证明稳定的质量提升。
 
@@ -53,7 +53,11 @@ node bin/codex-live-compact.js doctor --json
 
 若只计算输入，两组分别节省 37.45% 和 26.67%。将两种口径合并，区间端点向外取至一位小数，后端为 **33.2%–37.5%**，合计为 **20.8%–26.7%**。这是按用量建模的估算，实际账单和配额扣减取决于服务规则。
 
-![原版与插件的配对结果](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png)
+![后端八轮调试马拉松配对结果](docs/benchmark/charts/benchmark-codex-gpt63astra-backend.png)
+
+![前端 WebUniverse fixed20 配对结果](docs/benchmark/charts/benchmark-codex-gpt63astra-frontend.png)
+
+![前后端合并总览配对结果](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png)
 
 [完整报告与逐题结果](docs/benchmark/BENCHMARK-REPORT.md) · [指标 JSON](docs/benchmark/summary-metrics.json)
 
