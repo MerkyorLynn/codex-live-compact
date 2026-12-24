@@ -6,11 +6,16 @@ import { join } from 'node:path'
 
 const npm = process.env.npm_execpath
 const [pack] = JSON.parse(execFileSync(process.execPath,[npm,'pack','--dry-run','--json'],{encoding:'utf8'}))
+const pkg = JSON.parse(readFileSync('package.json','utf8'))
+assert.deepEqual(Object.keys(pkg.dependencies || {}),[])
+assert.deepEqual(Object.keys(pkg.optionalDependencies || {}),[])
+assert.equal(pack.version,JSON.parse(readFileSync('plugins/live-compact/.codex-plugin/plugin.json','utf8')).version)
 const files = new Set(pack.files.map(f=>f.path.replaceAll("\\","/")))
 for (const name of ['.agents/plugins/marketplace.json','plugins/live-compact/.codex-plugin/plugin.json',
-  'plugins/live-compact/.mcp.json','bin/codex-live-compact.js','src/mcp-server.js','LICENSE','LICENSE-PENRO',
-  'README.md','README.en.md','NOTICE']) assert.ok(files.has(name),name)
-for (const path of files) assert.match(path,/^(bin\/|src\/|plugins\/|\.agents\/plugins\/marketplace\.json$|README(\.en)?\.md$|package\.json$|LICENSE(-PENRO)?$|NOTICE$)/)
+  'plugins/live-compact/.mcp.json','bin/codex-live-compact.js','src/mcp-server.js','src/proxy.js','src/projection.js',
+  'src/penro-policy.js','src/penro-estimators.js','src/telemetry.js','LICENSE','LICENSE-PENRO',
+  'CHANGELOG.md','README.md','README.en.md','NOTICE']) assert.ok(files.has(name),name)
+for (const path of files) assert.match(path,/^(bin\/|src\/|plugins\/|\.agents\/plugins\/marketplace\.json$|CHANGELOG\.md$|README(\.en)?\.md$|package\.json$|LICENSE(-PENRO)?$|NOTICE$)/)
 // Construct restricted strings at runtime so this file is checked like any other.
 const restricted = String.fromCharCode(100,115,104)
 const restrictedNames = [
@@ -21,7 +26,7 @@ const banned = [
   ...restrictedNames,
   new RegExp(String.fromCharCode(47,85,115,101,114,115,47),'i'),
   new RegExp(String.fromCodePoint(0x56e2,0x961f)),
-  /\b(?:(?:10|127)\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|169\.254)\.\d{1,3}\.\d{1,3}\b/,
+  /\b(?:(?:10|127(?!\.0\.0\.1\b))\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|169\.254)\.\d{1,3}\.\d{1,3}\b/,
   /(?:^|[^\w:])(?:f[cd][\da-f]{2}:|fe[89ab][\da-f]:|::[1]\b)/im,
   /\b(?:local[h]ost|[\w.-]+\.(?:lan|internal|local|corp|home|localdomain))\b/i,
   /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/,

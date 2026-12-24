@@ -6,7 +6,7 @@ import { digest, readFile } from './shadow.js'
 
 const source = fileURLToPath(new URL('../', import.meta.url))
 export const name = 'live-compact', pluginId = name+'@'+name
-export const version = '0.1.0'
+export const version = '0.2.0'
 export const events = ['SessionStart','UserPromptSubmit','PreToolUse','PostToolUse','PostModelRequest','PreCompact','PostCompact']
 export const paths = home => {
   const base = join(home,name)
@@ -17,7 +17,7 @@ export const json = data => JSON.stringify(data,null,2)+'\n'
 export const marketFile = '.agents/plugins/marketplace.json'
 export const manifest = '.codex-plugin/plugin.json'
 export const marketData = () => readFile(join(source,marketFile))
-const quote = s => process.platform === 'win32' ? '"'+s.replaceAll('"','""')+'"' : "'" + s.replaceAll("'", "'\\''") + "'"
+const quote = s => "'" + s.replaceAll("'", "'\\''") + "'"
 
 function u64(n) {
   const bytes = Buffer.alloc(8)
@@ -47,7 +47,9 @@ export function bundle(home) {
   const files = new Map()
   for (const key of [manifest,'.mcp.json','skills/live-compact/SKILL.md','assets/logo.svg','assets/composer-icon.svg'])
     files.set(key,readFile(join(source,'plugins',name,key)))
-  for (const key of ['shadow','bridge','context','mcp-server','index','shell-runner','ingress','penro-policy'])
+  for (const key of ['shadow','bridge','context','mcp-server','index','shell-runner','ingress','penro-policy',
+      'commands','session-policy','telemetry','preview','penro-estimators','penro-presets',
+      'penro-rates','penro-read-targets','penro-structure-view','projection'])
     files.set('src/'+key+'.js',readFile(join(source,'src',key+'.js')))
   files.set('package.json',Buffer.from(json({name,version,type:'module'})))
   for (const key of ['LICENSE','LICENSE-PENRO','NOTICE']) files.set(key,readFile(join(source,key)))
@@ -56,18 +58,23 @@ export function bundle(home) {
   server.command = process.execPath
   server.args = [join(cache,'src','mcp-server.js'),home]
   files.set('.mcp.json',Buffer.from(json(mcp)))
-  const command = [process.execPath,join(cache,'src','index.js'),home].map(quote).join(' ')
+  const argv = [process.execPath,join(cache,'src','index.js'),home]
+  const command = argv.map(quote).join(' ')
+  const commandWindows = argv.map(a=>'"'+a.replaceAll('"','""')+'"').join(' ')
   const plugin = JSON.parse(files.get(manifest))
   const hooks = {}
   const hashes = {}
   for (const event of events) {
     const name = event.replace(/[A-Z]/g, c=>'_'+c.toLowerCase()).slice(1)
-    const handler = {async:false,command,timeout:30,type:'command'}
+    const handler = {async:false,command,commandWindows,timeout:30,type:'command'}
     hooks[event] = [{hooks:[handler]}]
-    const key = pluginId+':plugin.json#hooks[0]:'+name+':0:0'
-    hashes[key] = 'sha256:'+digest(JSON.stringify({event_name:name,hooks:[handler]}))
+    const key = pluginId+':hooks.json:'+name+':0:0'
+    // Codex hashes the resolved handler, while the content hash covers both commands.
+    const resolved = {async:false,command:process.platform==='win32'?commandWindows:command,timeout:30,type:'command'}
+    hashes[key] = 'sha256:'+digest(JSON.stringify({event_name:name,hooks:[resolved]}))
   }
-  plugin.hooks = {hooks}
+  files.set('hooks.json',Buffer.from(json({hooks})))
+  plugin.hooks = './hooks.json'
   files.set(manifest,Buffer.from(json(plugin)))
   return {files,hashes,content:fingerprint(files),server}
 }

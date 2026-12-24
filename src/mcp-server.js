@@ -1,20 +1,29 @@
 import { createInterface } from 'node:readline'
 import { context } from './context.js'
 
+const editFields = {
+  start_id:{type:'string'},end_id:{type:'string'},text:{type:['string','null']},
+  correction:{type:'boolean'},override:{type:'boolean'}
+}
 const tool = {
   name:'live_compact_context',
-  description:'Recall session Shadow. read target ingress:<id>#L10-L12, fold:index, fold:<id> or compact:<id> (index=true for map). find query literal or /regex/i with optional target prefix. Zero-based offset and column. checkpoint/fold summary at stage boundaries. stats for counters.',
+  description:'Recall session Shadow. read target ingress:<id>#L10-L12, fold:index, fold:<id> or compact:<id> (index=true for map). find query literal or /regex/i with optional target prefix. Zero-based offset and column. checkpoint saves a structured summary or loads target. map lists current groups. Only in projection mode, replace or fold disjoint changes [{start_id,end_id,text}] with inclusive group IDs. Use null for deletion. Preserve constraints. preset selects economics. freeze pauses new work. stats shows counters.',
   inputSchema:{ type:'object', required:['action'], additionalProperties:false, properties:{
-    action:{ type:'string', enum:['read','find','fold','checkpoint','stats'] },
-    ...Object.fromEntries(['target','query','summary','text'].map(k=>[k,{type:'string'}])),
-    ...Object.fromEntries(['decisions','failures','next','files'].map(k=>[k,{type:'array',items:{type:'string'}}])),
+    action:{ type:'string', enum:['read','find','fold','checkpoint','stats','replace','map','preset','freeze'] },
+    preset:{type:'string',enum:['latest','vnext','paper-v1','experimental']},freeze:{type:'boolean'},
+    ...editFields,
+    changes:{type:'array',minItems:1,maxItems:64,items:{
+      type:'object',properties:editFields,additionalProperties:false,required:['start_id','text']
+    }},
+    ...Object.fromEntries(['target','query','summary'].map(k=>[k,{type:'string'}])),
+    ...Object.fromEntries(['constraints','decisions','failures','next','files','evidence'].map(k=>[k,{type:'array',items:{type:'string'}}])),
     offset:{type:'integer',minimum:0},column:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:200},
     regex:{type:'boolean'},index:{type:'boolean'}
   }}
 }
 function dispatch(method,params) {
   switch(method) {
-    case 'initialize': return {protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'live_compact',version:'0.1.0'}}
+    case 'initialize': return {protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'live_compact',version:'0.2.0'}}
     case 'server/discover':
     case 'ping': return {}
     // Full app-server inventory also probes resources on tools-only servers.

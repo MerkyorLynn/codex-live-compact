@@ -66,7 +66,7 @@ export function merge(original,home,bundle) {
     if (table) section = table
     if (line.startsWith('#')) continue
     if (table === 'marketplaces.live-compact' || table === 'plugins.'+pluginId ||
-        line.includes(pluginId+':plugin.json#') || !section && /^(?:marketplaces|plugins|hooks)(?:\s*=|\s*\.\s*(?:state|["']?live-compact))/.test(line) ||
+        (line.includes(pluginId+':plugin.json#') || line.includes(pluginId+':hooks.json:')) || !section && /^(?:marketplaces|plugins|hooks)(?:\s*=|\s*\.\s*(?:state|["']?live-compact))/.test(line) ||
         /^state\s*=/.test(line) && section==='hooks')
       throw Error('Conflicting or inline plugin configuration. No changes made.')
   }

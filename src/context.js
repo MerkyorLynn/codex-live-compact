@@ -1,5 +1,8 @@
 import { runInNewContext } from 'node:vm'
 import { vault, state, stats, session, targetId } from './shadow.js'
+import { feedback } from './session-policy.js'
+import { resolvePreset } from './penro-presets.js'
+import { proxyActive, replaceRanges } from './projection.js'
 import { directoryText } from './bridge.js'
 
 function lineage(home,id) {
@@ -42,28 +45,69 @@ function matching(rows, pattern, limit, deadline) {
   }
   return found
 }
-function recall(home,id) {
-  state(home,id,s => { s.hits = (s.hits || 0) + 1 })
+function recall(home,id,targets) {
+  state(home,id,s => { s.hits = (s.hits || 0) + 1; if (!s.frozen) feedback(s,targets) })
 }
 export function context(home, id, args) {
   session(id)
   const { action, target, query } = args
-  if (action === 'stats') return stats(home,id).sessions[0]
+  if (action==='stats' || action==='map') {
+    const s = state(home,id)
+    const active = proxyActive(s)
+    return {...stats(home,id).sessions[0],preset:resolvePreset(s.preset),frozen:!!s.frozen,
+      mode:active?'projection-proxy':'append-only-hook',groups:active?s.proxy.nodes:[],
+      replacements:s.replacements || 0,usage:s.usage,model:s.model,window:s.window,
+      strikes:s.strikes || 0,brakingMargin:s.brakingMargin}
+  }
+  if (action==='freeze') {
+    if (typeof args.freeze!=='boolean') throw Error('Provide freeze true or false')
+    return {frozen:state(home,id,s=>{s.frozen=args.freeze}).frozen}
+  }
+  if (action==='preset') {
+    if (typeof args.preset!=='string') throw Error('Provide preset')
+    const preset = resolvePreset(args.preset)
+    state(home,id,s=>{
+      if (resolvePreset(s.preset)===preset) return
+      s.preset = preset
+      for (const k of ['policy','trials','files','intervals','strikes','outstanding']) delete s[k]
+    })
+    return {preset}
+  }
   const stores = lineage(home,id)
   const list = () => stores.flatMap(v => v.list().map(m => ({ v,m })))
-  if (action === 'fold' || action === 'checkpoint') {
-    const summary = args.summary || args.text
+  const edit = action==='fold' || action==='replace'
+  if (edit && proxyActive(state(home,id))) {
+    let result, error
+    state(home,id,s=>{
+      if (!proxyActive(s)) throw Error('Proxy disconnected')
+      try { result = replaceRanges(home,id,s,args) }
+      catch (e) {
+        if (!s.frozen) { s.strikes = (s.strikes || 0)+1; delete s.outstanding }
+        error = e
+      }
+    })
+    if (error) throw error
+    const {previousSnapshot,...receipt} = result
+    stores[0].discardSnapshot(previousSnapshot)
+    return receipt
+  }
+  if (edit || action==='checkpoint') {
+    if (!edit && target) return context(home,id,{...args,action:'read'})
+    const fallback = {mode:'append-only-hook',appliedToHistory:false,
+      message:'Active history replacement requires codex-live-compact proxy with a custom API provider.'}
+    const summary = args.summary || args.text || args.changes?.map(c=>c.text).filter(Boolean).join('\n')
+    if (edit && !summary) return {...fallback,checkpointSaved:false}
     if (typeof summary !== 'string' || !summary.trim() || summary.length > 32000) throw Error('Provide a stage summary')
     const refs = list().map(({m}) => m.target)
     const key = targetId('fold')
-    const body = JSON.stringify({ summary, decisions:args.decisions, files:args.files,
+    const body = JSON.stringify({ summary, constraints:args.constraints, decisions:args.decisions, files:args.files, evidence:args.evidence,
       failures:args.failures, next:args.next }, null, 2) + '\n' + directoryText(refs)
     stores[0].put(key,body,{ title:summary.slice(0,100) })
-    state(home,id,s => { s.folds = (s.folds || 0)+1; s.noise = s.lastNoise = 0 })
-    return { target:key, index:'fold:index', references:refs.length }
+    state(home,id,s => { s.folds = (s.folds || 0)+1; s.checkpoint = key })
+    return {target:key,index:'fold:index',references:refs.length,checkpointSaved:true,appliedToHistory:false,...(edit && fallback)}
   }
   const pattern = matcher(query,args.regex)
-  const offset = int(args.offset,0,0), limit = Math.min(200,int(args.limit,50))
+  const offset = int(args.offset,0,0), limit = Math.min(200,int(args.limit,action==='find'?20:50))
   const deadline = Date.now() + 4000
   if (action === 'find') {
     if (!pattern) throw Error('Query required')
@@ -79,8 +123,11 @@ export function context(home, id, args) {
       }
       if (hits.length >= limit) break
     }
-    if (hits.length) recall(home,id)
-    return { hits }
+    if (hits.length) recall(home,id,hits.map(h=>h.target))
+    const preset = resolvePreset(state(home,id).preset)
+    return args.limit===undefined && hits.length===20 && preset!=='paper-v1'
+      ? { hits, truncated:true, narrowingHint:'20 matches returned. Narrow the query or target, or continue with offset '+(offset+20)+'.' }
+      : { hits }
   }
   if (action !== 'read') throw Error('Unknown action')
   const range = /^(fold:index|(?:ingress|fold|compact):[a-f0-9]{32})(?:#L([1-9]\d*)(?:-L?([1-9]\d*))?)?$/.exec(target)
@@ -114,6 +161,6 @@ export function context(home, id, args) {
     room -= value.length
     column = 0
   }
-  if (result.lines.length) recall(home,id)
+  if (result.lines.length) recall(home,id,[key])
   return result
 }

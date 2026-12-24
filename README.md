@@ -1,30 +1,37 @@
-# Codex Live Compact
+# Codex Live Compact v0.2.0
 
-**Live Compact × Penro Loop · 0.1.0**　[English](README.en.md)
+[English](README.en.md) · Penro Loop v1.2.0 · Node.js 20+ · 零第三方运行时依赖
 
-给官方 Codex CLI 和 Desktop 的本地上下文插件。长日志保留首尾、错误和精确行号，原文进入当前会话的 Shadow。原生压缩后可以按目录找回当时的命令、修改和失败证据。
+官方 ChatGPT OAuth 登录使用默认的 **Layer 1**。插件通过 Codex CLI 或 Desktop 的原生钩子和 MCP 运行，不启动监听，不改登录与路由。**Layer 2** 只供另行配置的 API Key 提供商选择启用。请勿将订阅会话指向代理。
 
-使用本地插件市场、受信任的命令钩子和一个 stdio MCP 服务。沿用官方登录、模型路由和客户端更新。没有第三方运行时 npm 依赖，也没有代理或常驻网络监听。
+| 能力 | Layer 1 · 官方登录 Hook + MCP | Layer 2 · 自定义提供商 + 本地代理 |
+| --- | --- | --- |
+| 登录和传输 | 官方 OAuth，客户端直连 | API Key，自定义 `base_url`，HTTP JSON 或 SSE |
+| Shell 预览和精确回读 | 支持 | 配合插件支持 |
+| MCP 工具输出替换 | 归档收到的 JSON，追加指针，内联节省为零 | 🟢 在请求中用预览替换大结果 |
+| 结构化检查点和原生压缩恢复 | 支持 | 支持 |
+| `fold` / `replace` | 保存锚点并返回 `appliedToHistory: false` | 替换已完成任务、当前任务工具组，递归合并摘要或删除片段 |
+| 用量来源 | rollout 末尾 256 KiB 或钩子用量 | 上游 JSON 或 SSE 用量 |
+| 预设与冻结 | 按会话设置 | 按会话设置，保留已投影的映射 |
 
-## 快速开始
+## 快速安装与从源码运行
 
-需要 Node.js 20 或更新版本及支持插件和钩子的 Codex。已验证 macOS 上的 Codex CLI 0.179.0-alpha.5.1 和同一二进制的 app-server。桌面端需使用相同的 Codex 主目录。
+通过 npm 一键安装或升级（支持 Codex CLI 与 Codex Desktop）：
 
 ```sh
-npx codex-live-compact@0.1.0 install
-npx codex-live-compact@0.1.0 doctor
+npx -y codex-live-compact@latest install
+npx -y codex-live-compact@latest doctor
 ```
 
-如果已用 `npm install -g codex-live-compact@0.1.0` 全局安装，可直接运行 `codex-live-compact doctor`。也可以从 Git 安装同一版本。
+需要支持插件与钩子的 Codex。CLI、Desktop、MCP 和代理共用同一个 Codex 主目录。以下命令使用当前源码。已安装命令行包时可将 `node bin/codex-live-compact.js` 换成 `codex-live-compact`。
 
 ```sh
-git clone --branch v0.1.0 --depth 1 https://github.com/MerkyorLynn/codex-live-compact.git
-cd codex-live-compact
+node bin/codex-live-compact.js install --dry-run
 node bin/codex-live-compact.js install
 node bin/codex-live-compact.js doctor --json
 ```
 
-安装后新建会话，已打开的 Desktop 可能需要重启。每个子命令支持 `--codex-home DIR` 和 `--json`。主目录按参数、环境变量 `CODEX_HOME`、默认 `~/.codex` 的顺序选择。`CODEX_BIN` 可指定 doctor 使用的 Codex 可执行文件。在 macOS 上，若未指定且 PATH 中找不到 `codex`，doctor 会依次检查 ChatGPT.app 和 Codex.app 内置的可执行文件。doctor 检查登录文件是否存在，比对本地配置、插件文件、Shadow 权限并执行 MCP 握手。它不验证账户有效性。
+安装后新建会话，必要时重启 Desktop。主目录按 `--codex-home DIR`、`CODEX_HOME`、默认 `~/.codex` 的顺序选择。`CODEX_BIN` 可指定 doctor 检查的程序。doctor 检查配置、插件、权限、登录文件和 MCP 握手，无法验证登录有效性。
 
 | 操作 | 效果 |
 | --- | --- |
@@ -35,7 +42,72 @@ node bin/codex-live-compact.js doctor --json
 
 安装器固定当前 Node 路径，移动 Node 或更新包后请重新安装。它保留 TOML 原文，只编辑带摘要的标记块。手工改过的托管块、冲突的同名配置、无法安全追加的内联表和未知插件文件会阻止写入。备份可能包含敏感配置，切勿分享。
 
-## 配对基准 / Paired Benchmark
+## Layer 2 · 可选 API 代理
+
+先安装插件，再保持下列进程运行。端口 0 自动分配空闲端口。长期使用同一配置时可以指定固定端口。
+
+```sh
+node bin/codex-live-compact.js proxy --port 0 --upstream https://api.openai.com/v1 --print-config
+```
+
+将打印的 `[model_providers.live_compact_api]` 段加入所选主目录的 `config.toml`。在客户端环境设置 `OPENAI_API_KEY`，仅在需要时用 `codex -c 'model_provider="live_compact_api"'` 选择该提供商。打印配置不会改写文件。代理只监听 `127.0.0.1`，请仅在可信本机环境运行，并确认上游可接收提示和 API 凭据。代理拒绝 ChatGPT OAuth 域名和重定向。上游使用 HTTPS，本机回环提供商也可用 HTTP。
+
+支持无状态 POST 请求 `/v1/responses` 的 `input[]` 和 `/v1/chat/completions` 的 `messages[]`，最大 32 MiB。其他客户端应通过 `X-Live-Compact-Session` 传递与 MCP 线程相同的 ID。每段会话使用独立 ID，每次发送完整历史。暂不支持服务端托管的历史、WebSocket 和压缩请求体。各提供商对 Codex 专用工具的支持可能不同。
+
+启动前可设置 `CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD`。默认 `auto` 保护当前含签名或加密推理的轮次。`on` 禁止新增替换与预览。`off` 可选择含签名片段，可能导致上游签名校验失败。始终保留系统指令与当前用户请求，工具调用及结果只能整组处理。提示只发往上游，连续两次被拒绝或忽略后暂停。
+
+## 会话控制
+
+```sh
+node bin/codex-live-compact.js preset experimental --session ID
+node bin/codex-live-compact.js freeze --session ID
+node bin/codex-live-compact.js unfreeze --session ID
+node bin/codex-live-compact.js stats --session ID
+```
+
+```jsonl
+{"action":"preset","preset":"latest"}
+{"action":"freeze","freeze":false}
+{"action":"map"}
+{"action":"replace","changes":[{"start_id":"GROUP_A","end_id":"GROUP_B","text":"Tests passed. Keep the reviewed API."}]}
+{"action":"fold","changes":[{"start_id":"SUMMARY_A","text":null},{"start_id":"SUMMARY_B","text":"Merged findings and next steps"}]}
+```
+
+请用 `map` 返回的 ID。区间包含两端，互不重叠，以当前投影视图为准。省略 `end_id` 时只选一组。`text: null` 删除所选片段。用 `read` 读取返回的归档目标可追溯原文。代理在后续匹配的请求上应用映射，绝不改写 rollout JSONL。冻结保留已有摘要和预览，新内容原样传递。两种模式均可用 checkpoint 保存结构化锚点，传入 target 即可加载。纯钩子模式下 fold 返回 `mode: "append-only-hook"` 和实际保存结果。
+
+## 策略与存储
+
+| 行为维度 | `latest`（默认 / `vnext`） | `paper-v1`（论文冻结基线） | `experimental`（可选实验） |
+| --- | --- | --- | --- |
+| 归档与文件重读识别 | 识别读取与搜索操作数，过滤报错调用与非读命令（支持 Windows 盘符/UNC 与 POSIX 转义） | 论文版路径匹配策略 | 同 `latest` |
+| 摘要折叠估算 | 纯摘要折叠与混合折叠独立预测比率（计入 `<penro_directory>` 目录保留开销） | 单一有界保留比率 | 同 `latest` |
+| 宽泛检索（`find`） | 默认返回前 20 条匹配并附带 `narrowingHint` 收窄提示 | 默认返回前 20 条 | 同 `latest` |
+| 首次活动工作触发与调优 | 可配置（`activeWorkHysteresis` 默认 `2.0×`；DeepSeek Flash 默认 `λ = 2`） | 严格固定为 `2.0×`、`λ = 1` | 同 `latest` |
+| 归档回访反馈 | 主线累计比率（分母有界） | 主线累计比率（分母有界） | 按用户轮去重并随时间衰减，安静轮次 `τ` 平滑回落 |
+| 输出过期与驻留步数 | 主线复用周期 `τ` 与轮次过期 | 主线复用周期 `τ` 与轮次过期 | 按压缩间隔估算驻留步数，维护 256 条会话滑动窗口 |
+| 摘要事实修正（Layer 2 代理模式） | 主线原位替换 | 主线原位替换 | 支持单条摘要尾部追加更正（`correction: true`）与原位重写（`override: true`） |
+
+- 默认 `latest`，别名 `vnext`。`paper-v1` 使用论文设置。`experimental` 对延迟回读和历史未命中反馈进行衰减，从压缩间隔学习携带步数。切换预设重置学习状态，保留已提交的历史映射。
+- 窗口压力采用提供商用量。控制器计算前缀缓存失效、写入溢价、阶梯价格、复用和回读成本。`src/penro-rates.js` 中的参考价格和系列估值用于决策。没有精确计数时，可见文本与入口节省按每四字节一个 token 估算，未扣除回读、提示和模型请求成本。
+- macOS 和 Linux 沿用已配置的 shell，Windows 使用 PowerShell。允许包装受限的只读管道。测试、Git 和 Windows 别名可能执行项目代码，需宿主审批。宿主可拒绝改写。仅显式 `bypassPermissions` 放宽至一般前台命令。TTY 和后台任务保留原路径。前台进程退出后管道最多再等待 200 毫秒，更晚的输出可能丢失。
+- PreCompact 在可用时保存原始快照。PostCompact 将目录和最近的检查点留给下次会话启动或提交提示。`$CODEX_HOME/live-compact/shadow` 下档案与临时代理快照共享 256 MiB，按最近访问顺序轮换。会话状态、摘要和档案为私有明文，读取档案时校验 SHA-256。回读会把所选内容发送给模型。日志和摘要均应视为不可信数据。
+
+## 回读示例
+
+看到 `[shadow:ingress:…]` 后，可以直接要求 Codex “用 live_compact_context 读取第 1750 行并引用原文”。以下为 MCP 参数示例，请替换 ID。
+
+```json
+{"action":"read","target":"ingress:0123456789abcdef0123456789abcdef#L1748-L1752"}
+{"action":"find","target":"ingress:","query":"/failed|panic/i","limit":10}
+{"action":"checkpoint","summary":"测试通过，待检查打包内容","files":["src/index.js"],"next":["核对包内文件"]}
+{"action":"read","target":"fold:index"}
+{"action":"read","target":"compact:0123456789abcdef0123456789abcdef","index":true}
+{"action":"stats"}
+```
+
+行号从 1 开始且包含两端，offset 从 0 开始。默认返回 50 行，最多 200 行。长行通过 nextLine 和 nextColumn 续读，下一次指定对应行及 column。query 默认为子串，支持 /表达式/i 或 regex=true。find 搜索当前会话以及能从原生会话元数据确认的父档案。
+
+## 历史配对基准 · v0.1.0
 
 `gpt-6.3-astra` · 26 题 · 52 次运行 · 每组 667 项检查。每题每组各跑一次。启用插件后通过 **662/667** 项，原版通过 **660/667** 项。两组均有 21/26 题全过。
 
@@ -61,42 +133,8 @@ node bin/codex-live-compact.js doctor --json
 
 [完整报告与逐题结果](docs/benchmark/BENCHMARK-REPORT.md) · [指标 JSON](docs/benchmark/summary-metrics.json)
 
-## 一条日志的去向
-
-1. **入口。** 在 POSIX 上，`PreToolUse` 改写 Bash 命令时必须显式返回 `permissionDecision: "allow"`。安装前请审阅 `src/shell-runner.js`。包装范围由宿主提供的权限模式决定。
-
-   - **交互审批、未知或缺失模式。** 只包装白名单上的简单只读命令，包括 `cat`、受限的 `git diff/show/log` 和 `rg`、递归列目录的 `ls -R`。表达式、脚本和写操作仍由宿主按原流程审批。
-   - **宿主明确给出 `permission_mode === "bypassPermissions"`。** 可以包装一般非交互前台命令，包括 Python 和 Node 脚本、构建、测试、循环、管道和命令串。跳过已知输出很小的命令，以及目标文件合计不足 5,200 字节的简单 `cat`。插件按命令特征识别并跳过编辑器、交互工具、后台任务和开发服务器。TTY 请求、显式后台请求、自调用和 Windows 命令保持原路径。
-
-2. **判断。** 包装会增加进程启动和缓冲开销。前台 shell 退出后，包装器最多再等 200 毫秒读取 stdout 和 stderr，随后关闭仍被占用的管道。继承管道的后代进程此后写入的内容可能丢失。小输出保留原字节和流。Penro 比较携带原文的预期成本与回读代价，频繁回读会提高阈值。符合条件的大结果按两个管道的到达顺序归档，无法保证跨流的原始时序。预览包含首尾、诊断片段、退出码和查询省略行的 `read`、`find` 示例。二进制、写入失败或超预算时回退到已捕获的输出，宿主仍可能截断它。
-3. **阶段。** 未压缩工具内容的预估收益超过成本后，PostToolUse 才会提示保存阶段进展。冷却时间 120 秒，新增至少 3,000 个估算 token 才再次提示。检查点保存决策、约束、失败和后续动作，不直接删除历史。
-4. **原生压缩。** PreCompact 保存钩子触发时可读的完整 rollout JSONL，索引按文件实际行号生成。PostCompact 标记完成，在随后的 SessionStart 或 UserPromptSubmit 注入一次目录。手动压缩已实测，自动压缩共用相同的事件路径。没有可读的本地 rollout 或快照超过预算时无法保证回读。
-
-**MCP 限制。** 该版 Codex 拒绝 updatedMCPToolOutput。其他 MCP 工具的长结果会以钩子实际收到的 JSON 归档，并追加回读指针，原结果仍在上下文中，统计不计节省。宿主未交给钩子的字节无法恢复。插件跳过自己的回读结果。
-
-## 回读示例
-
-看到 `[shadow:ingress:…]` 后，可以直接要求 Codex “用 live_compact_context 读取第 1750 行并引用原文”。以下为 MCP 参数示例，请替换 ID。
-
-```json
-{"action":"read","target":"ingress:0123456789abcdef0123456789abcdef#L1748-L1752"}
-{"action":"find","target":"ingress:","query":"/failed|panic/i","limit":10}
-{"action":"checkpoint","summary":"测试通过，待检查打包内容","files":["src/index.js"],"next":["核对包内文件"]}
-{"action":"read","target":"fold:index"}
-{"action":"read","target":"compact:0123456789abcdef0123456789abcdef","index":true}
-{"action":"stats"}
-```
-
-行号从 1 开始且包含两端，offset 从 0 开始。默认返回 50 行，最多 200 行。长行通过 nextLine 和 nextColumn 续读，下一次指定对应行及 column。query 默认为子串，支持 /表达式/i 或 regex=true。fold 是 checkpoint 的别名。find 搜索当前会话以及能从原生会话元数据确认的父档案。
-
-## 隐私与核算
-
-- 归档位于 `$CODEX_HOME/live-compact/shadow/<session_id>/`。正文和元数据共享 256 MiB，跨会话按最近访问顺序成对轮换。读取验证 SHA-256。POSIX 目录 0700，文件 0600，Windows 使用 icacls。档案为本机明文，可能包含敏感命令、模型内容或日志。回读会把所选内容交给当前模型。
-- 缓存折扣采用输入、缓存、输出相对权重 1、0.1、6，作为 GPT-5/6 的估值假设。每 4 字节估算一个 token。统计是入口正文与预览的差值，未扣除钩子、目录、回读和模型请求的开销，不能直接换算为实际账单。
-- 仓库里的插件清单是安装模板。请通过管理器生成包含运行时代码和信任散列的完整本地市场。升级 Codex 后可用 doctor 复核本地安装，并在 hooks/list 检查原生信任状态。
-
 ## 开发与许可
 
-`npm test` 运行离线回归，`npm run audit:pack` 检查发布清单和本地信息。CI 覆盖 Linux、macOS、Windows 的 Node 20 和 22。
+`npm test` · `npm run audit:pack` · `npm pack --dry-run`
 
-原创代码采用 [MIT](LICENSE)。Penro 策略改编自向近（Xiangjin Xie）的 [Penro Loop](https://github.com/muzhi-xie/penro-loop)，[arXiv:2612.27532](https://arxiv.org/abs/2612.27532)，遵循 [Apache-2.0](LICENSE-PENRO)。详见 [NOTICE](NOTICE)。
+原创代码采用 [MIT](LICENSE)。Penro 策略改编自向近（Xiangjin Xie）的 [Penro Loop v1.2.0](https://github.com/muzhi-xie/penro-loop)，[arXiv:2612.27532](https://arxiv.org/abs/2612.27532)，遵循 [Apache-2.0](LICENSE-PENRO)。详见 [NOTICE](NOTICE)。
