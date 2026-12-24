@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { CAP, vault, stats, targetId } from '../src/shadow.js'
-import { economics, preview } from '../src/penro-policy.js'
+import { preview } from '../src/preview.js'
+import { ingressPolicy, policy } from '../src/session-policy.js'
 import { archive } from '../src/ingress.js'
 import { temp } from '../scripts/helpers.js'
 
@@ -63,11 +64,13 @@ test('concurrent writers serialize the full reservation',async t=>{
   assert.ok(s.vaultBytes<=1800)
 })
 test('cache costs, repeated recall and measured preview floor',()=>{
-  const base=economics()
-  assert.ok(economics({hits:20,archived:20}).threshold>base.threshold)
-  assert.equal(base.worth(1800,1200,false),false)
-  assert.equal(base.worth(6000,800,true),false)
-  assert.equal(base.worth(40000,950,false),true)
+  const session = {latest:100000}
+  const base = ingressPolicy(session)
+  for(let i=0;i<20;i++) policy(session).onOffloadOutcome(true)
+  assert.ok(ingressPolicy(session).threshold>base.threshold)
+  assert.equal(base.worth(1800,1200,1100),false)
+  assert.equal(ingressPolicy({},true).threshold,8000)
+  assert.equal(base.worth(40000,950,860),true)
 })
 test('diagnostics survive the omitted middle, short and binary results pass through',t=>{
   const home=temp(t)

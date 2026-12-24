@@ -1,6 +1,6 @@
 {
   "name": "codex-live-compact",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Session-local verified tool recall for Codex CLI and Desktop",
   "author": "MerkyorLynn <268568828+MerkyorLynn@users.noreply.github.com>",
   "repository": { "type": "git", "url": "git+https://github.com/MerkyorLynn/codex-live-compact.git" },
@@ -10,6 +10,6 @@
   "license": "MIT AND Apache-2.0",
   "engines": { "node": ">=20" },
   "bin": { "codex-live-compact": "bin/codex-live-compact.js" },
-  "files": ["bin","src",".agents/plugins/marketplace.json","plugins","LICENSE","LICENSE-PENRO","NOTICE","README*.md"],
+  "files": ["bin","src",".agents/plugins/marketplace.json","plugins","LICENSE","LICENSE-PENRO","NOTICE","CHANGELOG.md","README*.md"],
   "scripts": { "test": "node --test", "audit:pack": "node scripts/audit.mjs" }
 }

@@ -2,43 +2,84 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { state, session } from './shadow.js'
 import { bridge } from './bridge.js'
-import { archive } from './ingress.js'
+import { archiveOutput } from './ingress.js'
 import { rewrite } from './shell-runner.js'
-import { economics, tokens } from './penro-policy.js'
+import { tokens } from './preview.js'
+import { hookUsage, readTelemetry } from './telemetry.js'
+import { decide, userTurn, observeRead } from './session-policy.js'
+import { proxyActive } from './projection.js'
 
-export function handle(home, x) {
+function node(s,kind,size) {
+  const nodes = s.nodes ??= []
+  s.sequence = (s.sequence || 0)+1
+  nodes.push({id:'r'+s.sequence,kind,tokens:size,complete:true})
+  if (nodes.length>512) nodes.shift()
+}
+function hookNotice(s) {
+  const d = decide(s,s.nodes || [])
+  if (!d.shouldNotify || Date.now()-(s.lastNotice || 0)<120000) return ''
+  s.lastNotice = Date.now()
+  s.notices = (s.notices || 0)+1
+  return '<live_compact_notice>'+d.notice+' At a stable boundary use live_compact_context checkpoint. Preserve constraints, decisions, failures, files and next actions. Use read or find for exact evidence.</live_compact_notice>'
+}
+export function handle(home,x) {
   const id = session(x.session_id), event = x.hook_event_name
-  const output = fields => ({ hookSpecificOutput: { hookEventName: event, ...fields } })
-  if (event === 'PreToolUse') {
-    const command = rewrite(home,x)
-    return command ? output({ permissionDecision:'allow', updatedInput:{ command } }) : {}
-  }
-  if (event === 'PostModelRequest' && x.token_usage?.input_tokens > 0)
-    state(home,id,s => { s.latest = x.token_usage.input_tokens })
+  const output = fields => ({hookSpecificOutput:{hookEventName:event,...fields}})
   let additionalContext = ''
-  if (event === 'PostToolUse') {
-    if (x.tool_name === 'mcp__live_compact__live_compact_context') return {}
+  if (['PostModelRequest','PreToolUse','UserPromptSubmit'].includes(event)) {
+    const s = state(home,id,s=>{
+      if (proxyActive(s)) {
+        // The proxy owns usage. Codex may be the only source of the usable window.
+        if (x.transcript_path) {
+          try {
+            const {window} = readTelemetry(home,x)
+            if (window) s.window = window
+          } catch { /* The active provider can still report its window. */ }
+        }
+        return
+      }
+      const fresh = hookUsage(home,x,s)
+      if (s.frozen) return
+      if (event==='UserPromptSubmit') {
+        userTurn(s)
+        node(s,'user',tokens(String(x.prompt || '')))
+      }
+      if (fresh) {
+        if (s.usage.output_tokens) node(s,'work',s.usage.output_tokens)
+        additionalContext = hookNotice(s)
+      }
+    })
+    if (event==='PreToolUse') {
+      const change = rewrite(home,x,s)
+      return change || additionalContext ? output({...change,...(additionalContext && {additionalContext})}) : {}
+    }
+    if (s.frozen) return {}
+  }
+  if (event==='PostToolUse') {
+    if (x.tool_name?.endsWith('live_compact_context')) return {}
     const mcp = x.tool_name?.startsWith('mcp__')
     const raw = mcp ? JSON.stringify(x.tool_response) : x.tool_response
     if (typeof raw !== 'string' || !raw) return {}
-    if (mcp) {
-      const result = archive(home,id,Buffer.from(raw),{ mcp:true, failed:x.tool_response?.isError })
-      if (result) additionalContext = '[shadow:' + result.target + '] MCP result retained. Recall via live_compact_context read.\n'
-    }
-    state(home,id,s => {
-      s.noise = (s.noise || 0) + tokens(raw)
-      if (economics(s).stageGain > 0 && Date.now() - (s.lastNotice || 0) >= 120000 &&
-          s.noise - (s.lastNoise || 0) >= 3000) {
-        s.lastNotice = Date.now()
-        s.lastNoise = s.noise
-        s.notices = (s.notices || 0) + 1
-        additionalContext += '<live_compact_notice>At the next stable boundary use live_compact_context checkpoint. Preserve decisions, constraints, failures, evidence and next actions. Use find or read for exact lines.</live_compact_notice>'
+    state(home,id,s=>{
+      if (s.frozen || proxyActive(s)) return
+      const failed = Boolean(x.tool_response?.isError || x.tool_response?.exit_code || x.exit_code ||
+        /(?:exit code |exited with code )[1-9]/i.test(raw))
+      observeRead(s,x.tool_name,x.tool_input,failed)
+      if (mcp) {
+        const result = archiveOutput(home,id,s,Buffer.from(raw),{mcp:true,failed})
+        if (result) additionalContext = '[shadow:'+result.target+'] MCP result retained. Recall via live_compact_context read.\n'
       }
+      node(s,'work',tokens(raw))
+      // With no rollout yet, use visible nodes until provider measurements arrive.
+      if (!s.latest) additionalContext += hookNotice(s)
     })
-  } else additionalContext = bridge(home,x)
-  return additionalContext ? output({ additionalContext }) : {}
+  } else if (event!=='PostModelRequest') {
+    if (state(home,id).frozen) return {}
+    additionalContext += bridge(home,x) || ''
+  }
+  return additionalContext ? output({additionalContext}) : {}
 }
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { console.log(JSON.stringify(handle(process.argv[2], JSON.parse(fs.readFileSync(0,'utf8'))))) }
-  catch { console.log(JSON.stringify({ systemMessage:'Live Compact could not process this event. No replacement was made.' })) }
+  catch { console.log(JSON.stringify({systemMessage:'Live Compact could not process this event. No replacement was made.'})) }
 }

@@ -3,7 +3,11 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isAbsolute, resolve } from 'node:path'
 import { archive } from './ingress.js'
-import { session, CAP } from './shadow.js'
+import { session, CAP, state } from './shadow.js'
+
+import { safeReadOrTest } from './commands.js'
+import { ingressPolicy } from './session-policy.js'
+export { safeReadOrTest }
 
 const quote = s => "'" + s.replaceAll("'", "'\\''") + "'"
 function catSize(cwd, args) {
@@ -21,28 +25,7 @@ function catSize(cwd, args) {
   return bytes
 }
 
-// Rewrites include an explicit allow. Keep approval modes on a separate,
-// positive list with no shell syntax, pager, stdin or pipelines.
-function simpleRead(cmd, cwd) {
-  if (!/^[a-zA-Z0-9_./:=,@%+ -]+$/.test(cmd) || /(?:live-compact|shell-runner|\/dev\/|\/proc\/)/i.test(cmd)) return false
-  const [name, ...args] = cmd.trim().split(/ +/)
-  if (!args.length || args.includes('-') || args.some(a => /^(-f|--follow|--pager|--pre|--exec)/.test(a))) return
-  if (name === 'cat') {
-    if (!cwd) return args.some(a => !a.startsWith('-'))
-    const bytes = catSize(cwd,args)
-    return bytes >= 5200 && bytes <= CAP
-  } else if (name === 'git') {
-    if (!['diff','show','log'].includes(args[0]) || args.some(a => a.startsWith('-') && !/^(?:--(?:stat|name-only|oneline|cached|staged|no-color|patch|no-ext-diff|no-textconv)|-[0-9]+|--)$/.test(a))) return
-  } else if (name === 'rg') {
-    if (args.filter(a => !a.startsWith('-')).length < 2 ||
-        args.some(a => a.startsWith('-') && !/^(?:-[niwF]+|--(?:hidden|no-heading|files-with-matches)|--)$/.test(a))) return
-  } else if (name === 'ls') {
-    if (!args.includes('-R')) return
-  } else return false
-  return true
-}
-
-function foreground(cmd, cwd) {
+function foreground(cmd, cwd, minBytes) {
   if (/(?:^|[;&|()\s])(?:sudo|vim?|nvim|nano|emacs|less|more|top|htop|man|watch|ssh|scp|sftp|tmux|screen|lldb|gdb|pdb)(?=$|[;&|()\s])/.test(cmd) ||
       /(?:^|[;&|()\s])(?:nohup|disown)\b/.test(cmd) ||
       /http\.server|\bvite(?:\s+dev|\s*$)|\bnext\s+dev\b|webpack-dev-server/.test(cmd)) return false
@@ -91,27 +74,48 @@ function foreground(cmd, cwd) {
   if (!args.length && /^(?:python3?|node)$/.test(name)) return false
   if (name === 'tail' && args.some(a => /^(-[a-zA-Z]*[fF]|--follow)/.test(a))) return false
   if (literal && name === 'cat') {
-    if (args.includes('-') || catSize(cwd || process.cwd(),args) < 5200) return false
+    if (args.includes('-') || catSize(cwd || process.cwd(),args) < minBytes) return false
   }
   return true
 }
 
-export function rewrite(home, x) {
+export function rewrite(home,x,s=state(home,x.session_id),win=process.platform==='win32') {
   const cmd = x.tool_input?.command
-  if (process.platform === 'win32' || x.tool_name !== 'Bash' || typeof cmd !== 'string' ||
+  if (s.frozen || x.tool_name !== 'Bash' || typeof cmd !== 'string' ||
       cmd.length > 24000 || !cmd.trim() || cmd.includes('\0') || x.tool_input.tty || x.tool_input.run_in_background ||
       /(?:codex-live-compact|live-compact\/|shell-runner\.js|\/dev\/tty)/i.test(cmd)) return
-  if (x.permission_mode === 'bypassPermissions' ? !foreground(cmd.trim(),x.cwd) : !simpleRead(cmd,x.cwd)) return
+  // EncodedCommand expands UTF-16 input past Windows' process command limit.
+  if (win && Buffer.byteLength(cmd,'utf16le')>23000) return
+  const minBytes = 4 * ingressPolicy(s).threshold
+  const eligible = args => {
+    if (!x.cwd) return true
+    const size = catSize(x.cwd,args)
+    return size > minBytes && size <= CAP
+  }
+  const approval = x.permission_mode === 'bypassPermissions'
+    ? foreground(cmd.trim(),x.cwd,minBytes) && 'allow'
+    : safeReadOrTest(cmd,eligible,win)
+  if (!approval) return
   const runner = fileURLToPath(new URL('shell-runner.js', import.meta.url))
-  return [process.execPath,runner,home,session(x.session_id),cmd].map(quote).join(' ')
+  const argv = [process.execPath,runner,home,session(x.session_id)]
+  const command = win
+    ? '& '+[...argv,Buffer.from(cmd).toString('base64')].map(a=>"'"+a.replaceAll("'","''")+"'").join(' ')
+    : [...argv,cmd].map(quote).join(' ')
+  return {permissionDecision:approval,updatedInput:{command}}
+}
+
+export function shellCommand(cmd,win=process.platform==='win32') {
+  if (!win) return [isAbsolute(process.env.SHELL || '') ? process.env.SHELL : '/bin/sh',['-c',cmd]]
+  const script = cmd+"\n$success = $?\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }; if (!$success) { exit 1 }"
+  return ['powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')]]
 }
 
 export async function run(home, id, cmd) {
   session(id)
-  const shell = isAbsolute(process.env.SHELL || '') ? process.env.SHELL : '/bin/sh'
-  const child = spawn(shell, ['-c', cmd], { stdio: ['inherit','pipe','pipe'] })
+  const [shell,args] = shellCommand(cmd)
+  const child = spawn(shell, args, { stdio: ['inherit','pipe','pipe'] })
   const forwards = new Map()
-  for (const sig of ['SIGINT','SIGTERM','SIGHUP','SIGQUIT']) {
+  for (const sig of process.platform==='win32' ? ['SIGINT','SIGTERM'] : ['SIGINT','SIGTERM','SIGHUP','SIGQUIT']) {
     const fn = () => child.kill(sig)
     forwards.set(sig,fn)
     process.on(sig,fn)
@@ -150,7 +154,7 @@ export async function run(home, id, cmd) {
   })
   if (signal) { flush(); process.kill(process.pid, signal); return }
   let result
-  if (!streaming && size >= 5200) {
+  if (!streaming && size) {
     try {
       const bytes = Buffer.concat(chunks.map(([,b]) => b))
       const stderr = chunks.filter(([out]) => out === process.stderr).slice(-2).map(([,b])=>b.toString()).join('').slice(-700)
@@ -162,5 +166,5 @@ export async function run(home, id, cmd) {
   process.exitCode = code
 }
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await run(process.argv[2], process.argv[3], process.argv[4])
+  await run(process.argv[2], process.argv[3], process.platform==='win32' ? Buffer.from(process.argv[4],'base64').toString() : process.argv[4])
 }

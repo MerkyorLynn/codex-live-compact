@@ -14,12 +14,11 @@ const pre = command=>({hook_event_name:'PreToolUse',session_id:'one',tool_name:'
 const bypass = command=>({...pre(command),permission_mode:'bypassPermissions'})
 test('no auto-approval of shell expressions, interactive, tiny or daemon commands', t=>{
   const home=temp(t)
-  for (const cmd of ['echo hi','cat','cat -','cat x && echo y','cat $(ls)','tail -f a','ls','npm start &','vim a','node','git diff --output=foo','cat /dev/tty','rg a b --pre=x'])
+  for (const cmd of ['echo hi','cat','cat -','cat x && echo y','cat $(ls)','tail -f a','npm start &','vim a','node','git diff --output=foo','cat /dev/tty','rg a b --pre=x'])
     assert.deepEqual(handle(home,pre(cmd)),{},cmd)
   assert.deepEqual(handle(home,{...pre('cat foo'),tool_input:{command:'cat foo',tty:true}}),{})
   for (const permission_mode of [undefined,'default','acceptEdits','bypasspermissions','unknown'])
-    for (const cmd of ['python3 script.py','cat a && cat b','echo $(whoami)','cat a > b','touch a','npm test',
-      'node --test','pytest -q','cat a\nrm b','cat a; cat b','cat x | cat','cat x \x60id\x60'])
+    for (const cmd of ['python3 script.py','cat a && cat b','echo $(whoami)','cat a > b','touch a','npm start','node --eval hi','pytest --pdb','cat a\nrm b','cat a; cat b','cat x | cat','cat x \x60id\x60'])
       assert.deepEqual(handle(home,{...pre(cmd),permission_mode}),{},cmd)
 })
 test('bypassPermissions wraps general foreground work and distinguishes redirections from jobs',posix,t=>{
@@ -117,7 +116,8 @@ test('MCP delivered JSON retained, no unsupported rewrite or false savings, noti
     tool_response:{content:[{type:'text',text:'x'.repeat(70000)}]}}
   const first=handle(home,req).hookSpecificOutput
   assert.ok(!('updatedMCPToolOutput' in first))
-  assert.match(first.additionalContext,/live_compact_notice/)
+  assert.match(first.additionalContext,/shadow:ingress/)
+  assert.doesNotMatch(first.additionalContext,/live_compact_notice/)
   const v=vault(home,'one')
   assert.deepEqual(JSON.parse(v.get(v.list()[0].target).body),req.tool_response)
   assert.doesNotMatch(handle(home,req).hookSpecificOutput.additionalContext,/live_compact_notice/)
@@ -255,13 +255,14 @@ test('mismatched compact completion cannot surface an older snapshot',t=>{
   assert.deepEqual(hook('SessionStart','new'),{})
   assert.equal(state(home,id).pending,undefined)
 })
-test('notices require positive gain and additional noise after cooldown',t=>{
+test('notice for completed work follows accumulated rent and cooldown',t=>{
   const home=temp(t)
-  const notify=n=>handle(home,{session_id:'s',hook_event_name:'PostToolUse',tool_name:'Bash',tool_response:'a'.repeat(n)})
-  assert.deepEqual(notify(40),{})
-  assert.match(notify(50000).hookSpecificOutput.additionalContext,/live_compact_notice/)
-  assert.deepEqual(notify(4500),{})
-  state(home,'s',s=>{s.lastNotice=1})
-  assert.deepEqual(notify(100),{})
-  assert.match(notify(13000).hookSpecificOutput.additionalContext,/live_compact_notice/)
+  const hook=(hook_event_name,extra={})=>handle(home,{session_id:'s',hook_event_name,...extra})
+  assert.deepEqual(hook('PostToolUse',{tool_name:'Bash',tool_response:'a'.repeat(90000)}),{})
+  hook('UserPromptSubmit',{prompt:'next'})
+  const request=()=>hook('PostModelRequest',{token_usage:{input_tokens:23000,output_tokens:1}})
+  const notices = Array.from({length:12},request).filter(r=>r.hookSpecificOutput)
+  assert.equal(notices.length,1)
+  assert.match(notices[0].hookSpecificOutput.additionalContext,/live_compact_notice/)
+  assert.equal(state(home,'s').notices,1)
 })

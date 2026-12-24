@@ -13,13 +13,21 @@ export function session(s) {
   if (!valid(s)) throw Error('Invalid session')
   return s
 }
+const acl = new Map()
 let sid
 function secure(path, directory) {
   if (!win) return fs.chmodSync(path, directory ? 0o700 : 0o600)
+  const stat = directory && fs.lstatSync(path,{bigint:true})
+  const identity = stat && stat.dev+':'+stat.ino
+  if (directory && stat.ino && acl.get(path)===identity) return
   sid ??= execFileSync(join(process.env.SystemRoot || 'C:\\Windows','System32','whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' }).match(/S-1-[0-9-]+/i)?.[0]
   if (!sid) throw Error('Windows SID unavailable')
   execFileSync(join(process.env.SystemRoot || 'C:\\Windows','System32','icacls.exe'), [path, '/inheritance:r', '/grant:r',
     '*' + sid + ':' + (directory ? '(OI)(CI)' : '') + 'F'], { stdio: 'pipe' })
+  if (directory) {
+    if (acl.size >= 256) acl.delete(acl.keys().next().value)
+    acl.set(path,identity)
+  }
 }
 export function directory(path) {
   try { fs.mkdirSync(path, { mode: 0o700 }) } catch (e) { if (e.code !== 'EEXIST') throw e }
@@ -95,7 +103,12 @@ export function state(home, id, change) {
   const file = join(base, session(id) + '.json')
   return locked(base, () => {
     const s = fs.existsSync(file) ? JSON.parse(readFile(file, 1024 ** 2)) : {}
-    if (change) { change(s); atomic(file, JSON.stringify(s)) }
+    if (change) {
+      change(s)
+      const json = JSON.stringify(s)
+      if (Buffer.byteLength(json)>1024**2) throw Error('Session metadata budget exceeded')
+      atomic(file,json)
+    }
     return s
   })
 }
@@ -181,11 +194,25 @@ export function vault(home, id, cap = CAP) {
       if (!fs.lstatSync(dir).isDirectory()) throw Error('Unsafe directory')
       return fs.readdirSync(dir).filter(s => pairName.test(s) && s.endsWith('.json'))
         .map(s => JSON.parse(readFile(join(dir, s))))
-        .filter(m => m.id === id && filename(dir, m.target))
+        .filter(m => !m.transient && m.id === id && filename(dir, m.target))
         .sort((a,b) => b.created - a.created)
     })
   }
-  return { put, get, list, dir }
+  function discardSnapshot(target) {
+    const f = filename(dir,target)
+    locked(base,()=>{
+      if (!fs.existsSync(f+'.json')) return
+      const meta = JSON.parse(readFile(f+'.json'))
+      if (!meta.transient || meta.id!==id || meta.target!==target) throw Error('Invalid snapshot')
+      fs.unlinkSync(f+'.json')
+      fs.rmSync(f+'.txt',{force:true})
+    })
+  }
+  function has(target) {
+    const f = filename(dir,target)
+    return locked(base,()=>fs.existsSync(f+'.json') && fs.existsSync(f+'.txt'))
+  }
+  return { put, get, list, dir, discardSnapshot, has }
 }
 export function stats(home, only) {
   if (only !== undefined) session(only)
