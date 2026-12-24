@@ -1,5 +1,9 @@
 # Codex Live Compact v0.2.0
 
+<p align="center">
+  <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
+</p>
+
 [English](README.en.md) · Penro Loop v1.2.0 · Node.js 20+ · 零第三方运行时依赖
 
 官方 ChatGPT OAuth 登录使用默认的 **Layer 1**。插件通过 Codex CLI 或 Desktop 的原生钩子和 MCP 运行，不启动监听，不改登录与路由。**Layer 2** 只供另行配置的 API Key 提供商选择启用。请勿将订阅会话指向代理。

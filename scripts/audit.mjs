@@ -39,7 +39,7 @@ const charts = new Map([
   ['overview','5cec94fee6978a25aead4ca67bf77a3ea9cdbca9b21745e00cd8191923aac814'],
   ['backend','bc3d7bf1c3b6e85c5cb80603dabcb0358ecbcbd2ff945b9cfaac5214e2023ada'],
   ['frontend','cbdd84f329f36f3f8e7ffdbf34a937559fdc86e614a3832555c60e09f29bc597']
-].map(([name,hash])=>[join('docs','benchmark','charts','benchmark-codex-gpt63astra-'+name+'.png'),hash]))
+].map(([name,hash])=>[join('docs','benchmark','charts','benchmark-codex-gpt63astra-'+name+'.png'),hash]).concat([[join('docs','penro-v120-parity-matrix.png'),'af288924abdc5ae45de8b713eaf1cd6b26e1ccf30496e0682861f64b6d055f04']]))
 const decoder = new TextDecoder('utf-8',{fatal:true})
 function check(text,path,rules=banned) {
   for (const [index,rule] of rules.entries())

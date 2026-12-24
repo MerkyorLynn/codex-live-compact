@@ -1,5 +1,9 @@
 # Codex Live Compact v0.2.0
 
+<p align="center">
+  <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
+</p>
+
 [中文](README.md) · Penro Loop v1.2.0 · Node.js 20+ · Zero runtime dependencies
 
 Use **Layer 1** for official ChatGPT OAuth login in Codex CLI or Desktop. The default plugin starts no listener and leaves provider routing alone. **Layer 2** adds an opt-in loopback proxy for a separate API-key provider. Never point a subscription session at it.
