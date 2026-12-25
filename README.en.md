@@ -8,16 +8,19 @@
 
 Use **Layer 1** for official ChatGPT OAuth login in Codex CLI or Desktop. The default plugin starts no listener and leaves provider routing alone. **Layer 2** adds an opt-in loopback proxy for a separate API-key provider. Never point a subscription session at it.
 
-## v0.2.0 Benchmarks (26 FE+BE Tasks & Paper-Aligned `arXiv:2612.27532`)
+## v0.2.0 Benchmarks (26 FE+BE Tasks · Paper-Aligned `arXiv:2612.27532` · 1M Long-Context Suite)
 
 `codex-cli 0.179.0` · `gpt-6.3-astra` (ChatGPT OAuth Layer 1):
 
 - **Frontend + Backend (26 tasks · 667 checks · 78 audited runs)**: Passed **662/667 checks (`+2` vs stock; Backend `6/6` · `276/276` 100%)**, reducing total input by **`-29.25%`** (`33.00M → 23.35M`), uncached input by **`-18.74%`** (Backend **`-24.17%`**), peak request input by **`-44.06%`** (`99.6K → 55.7K`), KV cache hit **`97.64%`** (Frontend **`95.49%`, `+1.24 pp`**), with **`-38` fewer requests** and **`26 → 2` checkpoints** vs `v0.1.0`.
 - **Paper-Aligned Benchmark (`arXiv:2612.27532` §4.1)**: On **Multi-step SWE (9 stages)**, improved pass rate **`4/9 → 5/9 (+11.11 pp; equal-task mean +10.00 pp)`**, reduced uncached input **`-15.69%`**, raised KV hit **`98.63% → 99.01% (+0.38 pp)`**, and sped up agent wall time **`-5.72%`** (`3,985.4s → 3,757.3s`). On **LongDS-Bench v1.1 Lite (94 turns)**, session peaks stayed under `65.6K` (only `1` offload fired under OAuth append-only mode): total input `-1.60%`, uncached `-2.57%`, peak `-5.52%`, KV `98.20%` (`70/94` vs `76/94`).
+- **Paper `1M` Long-Context Suite (`arXiv:2612.27532` Table 3 · `1M / auto_compact 984K` · `306/306` turns)**: On **React 8-Stage Full Migration (`steps 01–08`, single continuous session)**, continuous test mean stayed tied (`98.89%` vs `98.74%`; binary `3/8` tied) while Layer 1 actively fired **`69` offloads** (~`86.1K` tokens saved, **`0` wasted recalls**), cutting peak context **`-14.00%` (`489.6K → 421.1K`, `-68.5K`)**, uncached input **`-4.71%`**, and raising KV hit **`99.43% → 99.46%`** (`0` native compactions). On **LongDS 145-Question Continuous Single Session (`food 33 + football 42 + earthquakes 36 + movies 34`, zero resets)** judged `290/290` by `GLM-5.3 Flash`, Live scored **`122/145 (84.14%)`** vs Stock **`101/145 (69.66%, +14.48 pp)`** at identical `99.43%` KV hit (`0` native compactions). *Transparent attribution*: compact `./analysis` JSON outputs stayed below the Penro offload threshold (`archivedOutputs = 0`), so the `+14.48 pp` single-run spread mainly reflects Stock's early rounding drift cascading from `earthquakes#18`, while confirming Penro's economic gate stays safely silent with zero KV degradation when offloading is unnecessary.
 
 ![Codex Live Compact v0.2.0 Frontend + Backend 26-Task Benchmark](docs/benchmark/charts/benchmark-codex-v020-fe-be.png)
 
 ![Codex Live Compact v0.2.0 Paper-Aligned SWE + LongDS Benchmark](docs/benchmark/charts/benchmark-codex-v020-paper-swe-longds.png)
+
+![Codex Live Compact v0.2.0 Paper 1M Long-Context Benchmark](docs/benchmark/charts/benchmark-codex-v020-paper-1m.png)
 
 | Capability | Layer 1 · native hooks + MCP | Layer 2 · custom provider + proxy |
 | --- | --- | --- |
