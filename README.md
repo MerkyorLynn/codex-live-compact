@@ -8,6 +8,17 @@
 
 官方 ChatGPT OAuth 登录使用默认的 **Layer 1**。插件通过 Codex CLI 或 Desktop 的原生钩子和 MCP 运行，不启动监听，不改登录与路由。**Layer 2** 只供另行配置的 API Key 提供商选择启用。请勿将订阅会话指向代理。
 
+## v0.2.0 实测基准（前后端 26 题 + 论文对齐长程基准）
+
+`codex-cli 0.179.0` · `gpt-6.3-astra`（ChatGPT OAuth Layer 1）。以下两张图对应 **前后端 26 题全量配对（78 场审计）** 与 **论文对齐长程基准 `arXiv:2612.27532`（Multi-step SWE 9 阶段 + LongDS-Bench v1.1 Lite 94 轮）**：
+
+- **前后端 26 题（667 项）**：通过 **662/667（+2 项，后端 6/6 · 276/276 满分）**，总输入 **`33.00M → 23.35M（-29.25%）`**，未缓存输入 **`-18.74%`**（后端 **`-24.17%`**），单请求峰值 **`-44.06%`**，KV 缓存命中 **`97.64%`**（前端 **`95.49%`, `+1.24 pp`**）；相比 `v0.1.0` 总请求数 **`842 → 804（-38）`**、冗余检查点 **`26 → 2`**。
+- **论文对齐长程基准（`arXiv:2612.27532`）**：**Multi-step SWE（9 阶段）**通关率 **`4/9 → 5/9（+11.11 pp，等权均分 +10.00 pp）`**、未缓存输入 **`-15.69%`**、KV 命中 **`98.63% → 99.01%（+0.38 pp）`**、耗时 **`-5.72%`**；**LongDS v1.1 Lite（94 轮）**因单会话峰值仅 `65.6K`（OAuth Layer 1 仅触发 `1` 次卸载），总输入 `-1.60%`、未缓存 `-2.57%`、峰值 `-5.52%`、KV `98.20%`（`70/94` vs `76/94`）。
+
+![Codex Live Compact v0.2.0 前后端 26 题全量实测对比](docs/benchmark/charts/benchmark-codex-v020-fe-be.png)
+
+![Codex Live Compact v0.2.0 论文对齐长程基准实测](docs/benchmark/charts/benchmark-codex-v020-paper-swe-longds.png)
+
 | 能力 | Layer 1 · 官方登录 Hook + MCP | Layer 2 · 自定义提供商 + 本地代理 |
 | --- | --- | --- |
 | 登录和传输 | 官方 OAuth，客户端直连 | API Key，自定义 `base_url`，HTTP JSON 或 SSE |
@@ -111,18 +122,8 @@ node bin/codex-live-compact.js stats --session ID
 
 行号从 1 开始且包含两端，offset 从 0 开始。默认返回 50 行，最多 200 行。长行通过 nextLine 和 nextColumn 续读，下一次指定对应行及 column。query 默认为子串，支持 /表达式/i 或 regex=true。find 搜索当前会话以及能从原生会话元数据确认的父档案。
 
-## v0.2.0 实测基准（前后端 26 题 + 论文对齐长程基准）
-
-`codex-cli 0.179.0` · `gpt-6.3-astra`（ChatGPT OAuth Layer 1）。以下两张图对应 **前后端 26 题全量配对（78 场审计）** 与 **论文对齐长程基准 `arXiv:2612.27532`（Multi-step SWE 9 阶段 + LongDS-Bench v1.1 Lite 94 轮）**：
-
-- **前后端 26 题（667 项）**：通过 **662/667（+2 项，后端 6/6 · 276/276 满分）**，总输入 **`33.00M → 23.35M（-29.25%）`**，未缓存输入 **`-18.74%`**（后端 **`-24.17%`**），单请求峰值 **`-44.06%`**，KV 缓存命中 **`97.64%`**（前端 **`95.49%`, `+1.24 pp`**）；相比 `v0.1.0` 总请求数 **`842 → 804（-38）`**、冗余检查点 **`26 → 2`**。
-- **论文对齐长程基准（`arXiv:2612.27532`）**：**Multi-step SWE（9 阶段）**通关率 **`4/9 → 5/9（+11.11 pp，等权均分 +10.00 pp）`**、未缓存输入 **`-15.69%`**、KV 命中 **`98.63% → 99.01%（+0.38 pp）`**、耗时 **`-5.72%`**；**LongDS v1.1 Lite（94 轮）**因单会话峰值仅 `65.6K`（OAuth Layer 1 仅触发 `1` 次卸载），总输入 `-1.60%`、未缓存 `-2.57%`、峰值 `-5.52%`、KV `98.20%`（`70/94` vs `76/94`）。
-
-![Codex Live Compact v0.2.0 前后端 26 题全量实测对比](docs/benchmark/charts/benchmark-codex-v020-fe-be.png)
-
-![Codex Live Compact v0.2.0 论文对齐长程基准实测](docs/benchmark/charts/benchmark-codex-v020-paper-swe-longds.png)
-
-## 历史配对基准 · v0.1.0
+<details>
+<summary>历史配对基准归档 · v0.1.0（52 场对照与等价成本核算）</summary>
 
 `gpt-6.3-astra` · 26 题 · 52 次运行 · 每组 667 项检查。每题每组各跑一次。启用插件后通过 **662/667** 项，原版通过 **660/667** 项。两组均有 21/26 题全过。
 
@@ -134,19 +135,11 @@ node bin/codex-live-compact.js stats --session ID
 
 合计未缓存输入从 677,116 降至 548,279，缓存命中率从 97.95% 降至 97.69%。两项增分来自不同前端任务，单次配对不足以证明稳定的质量提升。
 
-### API 与配额等价成本
+按未缓存输入等价 token 估算 API 与配额成本（公式：`1× 未缓存输入 + 0.1× 缓存输入 + (4×–6×) 输出`）：含输出时后端八轮调试节省 **33.23%–34.56%**，全部 26 题节省 **20.82%–22.55%**；只计输入分别为 37.45% 和 26.67%（合并区间后端 **33.2%–37.5%**，合计 **20.8%–26.7%**）。
 
-按未缓存输入等价 token 估算 API 与配额成本。缓存输入按原价的 10%（优惠 90%） 计价，输出按 4 到 6 倍计价。公式为 `1× 未缓存输入 + 0.1× 缓存输入 + (4×–6×) 输出`。含输出时，后端八轮调试节省 **33.23%–34.56%**，全部 26 题节省 **20.82%–22.55%**。
+[完整报告与逐题结果](docs/benchmark/BENCHMARK-REPORT.md) · [指标 JSON](docs/benchmark/summary-metrics.json) · [v0.1.0 后端图](docs/benchmark/charts/benchmark-codex-gpt63astra-backend.png) · [v0.1.0 前端图](docs/benchmark/charts/benchmark-codex-gpt63astra-frontend.png) · [v0.1.0 总览图](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png)
 
-若只计算输入，两组分别节省 37.45% 和 26.67%。将两种口径合并，区间端点向外取至一位小数，后端为 **33.2%–37.5%**，合计为 **20.8%–26.7%**。这是按用量建模的估算，实际账单和配额扣减取决于服务规则。
-
-![后端八轮调试马拉松配对结果](docs/benchmark/charts/benchmark-codex-gpt63astra-backend.png)
-
-![前端 WebUniverse fixed20 配对结果](docs/benchmark/charts/benchmark-codex-gpt63astra-frontend.png)
-
-![前后端合并总览配对结果](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png)
-
-[完整报告与逐题结果](docs/benchmark/BENCHMARK-REPORT.md) · [指标 JSON](docs/benchmark/summary-metrics.json)
+</details>
 
 ## 开发与许可
 

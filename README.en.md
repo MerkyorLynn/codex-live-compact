@@ -8,6 +8,17 @@
 
 Use **Layer 1** for official ChatGPT OAuth login in Codex CLI or Desktop. The default plugin starts no listener and leaves provider routing alone. **Layer 2** adds an opt-in loopback proxy for a separate API-key provider. Never point a subscription session at it.
 
+## v0.2.0 Benchmarks (26 FE+BE Tasks & Paper-Aligned `arXiv:2612.27532`)
+
+`codex-cli 0.179.0` · `gpt-6.3-astra` (ChatGPT OAuth Layer 1):
+
+- **Frontend + Backend (26 tasks · 667 checks · 78 audited runs)**: Passed **662/667 checks (`+2` vs stock; Backend `6/6` · `276/276` 100%)**, reducing total input by **`-29.25%`** (`33.00M → 23.35M`), uncached input by **`-18.74%`** (Backend **`-24.17%`**), peak request input by **`-44.06%`** (`99.6K → 55.7K`), KV cache hit **`97.64%`** (Frontend **`95.49%`, `+1.24 pp`**), with **`-38` fewer requests** and **`26 → 2` checkpoints** vs `v0.1.0`.
+- **Paper-Aligned Benchmark (`arXiv:2612.27532` §4.1)**: On **Multi-step SWE (9 stages)**, improved pass rate **`4/9 → 5/9 (+11.11 pp; equal-task mean +10.00 pp)`**, reduced uncached input **`-15.69%`**, raised KV hit **`98.63% → 99.01% (+0.38 pp)`**, and sped up agent wall time **`-5.72%`** (`3,985.4s → 3,757.3s`). On **LongDS-Bench v1.1 Lite (94 turns)**, session peaks stayed under `65.6K` (only `1` offload fired under OAuth append-only mode): total input `-1.60%`, uncached `-2.57%`, peak `-5.52%`, KV `98.20%` (`70/94` vs `76/94`).
+
+![Codex Live Compact v0.2.0 Frontend + Backend 26-Task Benchmark](docs/benchmark/charts/benchmark-codex-v020-fe-be.png)
+
+![Codex Live Compact v0.2.0 Paper-Aligned SWE + LongDS Benchmark](docs/benchmark/charts/benchmark-codex-v020-paper-swe-longds.png)
+
 | Capability | Layer 1 · native hooks + MCP | Layer 2 · custom provider + proxy |
 | --- | --- | --- |
 | Login and transport | Official OAuth, native client | API key, custom `base_url`, HTTP JSON or SSE |
@@ -112,18 +123,8 @@ Ask Codex to use live_compact_context on a shadow pointer. Replace the example I
 
 Ranges are one-based and inclusive. Offset is zero-based. Page size defaults to 50 lines and caps at 200. Resume clipped lines at nextLine with column set to nextColumn. Queries default to substring search. Use /pattern/i or regex=true for regular expressions. Find searches the current session and parents established from native session metadata.
 
-## v0.2.0 Benchmarks (26 FE+BE Tasks & Paper-Aligned `arXiv:2612.27532`)
-
-`codex-cli 0.179.0` · `gpt-6.3-astra` (ChatGPT OAuth Layer 1):
-
-- **Frontend + Backend (26 tasks · 667 checks · 78 audited runs)**: Passed **662/667 checks (`+2` vs stock; Backend `6/6` · `276/276` 100%)**, reducing total input by **`-29.25%`** (`33.00M → 23.35M`), uncached input by **`-18.74%`** (Backend **`-24.17%`**), peak request input by **`-44.06%`** (`99.6K → 55.7K`), KV cache hit **`97.64%`** (Frontend **`95.49%`, `+1.24 pp`**), with **`-38` fewer requests** and **`26 → 2` checkpoints** vs `v0.1.0`.
-- **Paper-Aligned Benchmark (`arXiv:2612.27532` §4.1)**: On **Multi-step SWE (9 stages)**, improved pass rate **`4/9 → 5/9 (+11.11 pp; equal-task mean +10.00 pp)`**, reduced uncached input **`-15.69%`**, raised KV hit **`98.63% → 99.01% (+0.38 pp)`**, and sped up agent wall time **`-5.72%`** (`3,985.4s → 3,757.3s`). On **LongDS-Bench v1.1 Lite (94 turns)**, session peaks stayed under `65.6K` (only `1` offload fired under OAuth append-only mode): total input `-1.60%`, uncached `-2.57%`, peak `-5.52%`, KV `98.20%` (`70/94` vs `76/94`).
-
-![Codex Live Compact v0.2.0 Frontend + Backend 26-Task Benchmark](docs/benchmark/charts/benchmark-codex-v020-fe-be.png)
-
-![Codex Live Compact v0.2.0 Paper-Aligned SWE + LongDS Benchmark](docs/benchmark/charts/benchmark-codex-v020-paper-swe-longds.png)
-
-## Historical paired benchmark · v0.1.0
+<details>
+<summary>Historical paired benchmark archive · v0.1.0 (52 runs & equivalent API/quota cost)</summary>
 
 `gpt-6.3-astra` · 26 tasks · 52 runs · 667 checks per arm. One run per task per arm. Live Compact passed **662/667** checks versus **660/667** for stock Codex. Both passed every check on 21/26 tasks.
 
@@ -133,21 +134,11 @@ Ranges are one-based and inclusive. Offset is zero-based. Page size defaults to 
 | [Frontend · 20](docs/benchmark/charts/benchmark-codex-gpt63astra-frontend.png) | 384 → 386 (+2) | +21.06% | -9.29% | -7.63% | +17.94% |
 | [Combined · 26](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png) | 660 → 662 | -28.09% | -19.03% | -44.43% | +29.08% |
 
-Uncached input fell from 677,116 to 548,279 tokens. Aggregate cache hit rate fell from 97.95% to 97.69%. The two extra checks came from separate frontend tasks. One pair per task cannot establish a repeatable quality gain.
+Uncached input fell from 677,116 to 548,279 tokens (cache hit 97.95% → 97.69%). Using `1× uncached input + 0.1× cached input + (4×–6×) output` (90% cache discount), estimated savings are **33.23%–34.56%** on backend and **20.82%–22.55%** across all 26 tasks (input-only: 37.45% and 26.67%; combined bounds **33.2%–37.5%** and **20.8%–26.7%**).
 
-### Equivalent API and quota cost
+[Full report and task pairs](docs/benchmark/BENCHMARK-REPORT.md) · [Metrics JSON](docs/benchmark/summary-metrics.json) · [v0.1.0 Backend chart](docs/benchmark/charts/benchmark-codex-gpt63astra-backend.png) · [v0.1.0 Frontend chart](docs/benchmark/charts/benchmark-codex-gpt63astra-frontend.png) · [v0.1.0 Overview chart](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png)
 
-We estimate equivalent API and quota cost in uncached input tokens using `1× uncached input + 0.1× cached input + (4×–6×) output`. With a 90% cache discount and output included, estimated savings are **33.23%–34.56%** for the eight-turn backend marathon and **20.82%–22.55%** across all 26 tasks.
-
-Counting input alone gives 37.45% and 26.67% savings, respectively. Across both accounting methods, the bounds rounded outward to one decimal are **33.2%–37.5%** for backend and **20.8%–26.7%** overall. Actual billing and quota usage depend on the service terms.
-
-![Backend eight-turn marathon paired results](docs/benchmark/charts/benchmark-codex-gpt63astra-backend.png)
-
-![Frontend WebUniverse fixed20 paired results](docs/benchmark/charts/benchmark-codex-gpt63astra-frontend.png)
-
-![Combined overview paired results](docs/benchmark/charts/benchmark-codex-gpt63astra-overview.png)
-
-[Full report and task pairs](docs/benchmark/BENCHMARK-REPORT.md) · [Metrics JSON](docs/benchmark/summary-metrics.json)
+</details>
 
 ## Development and licensing
 
