@@ -1,6 +1,6 @@
 {
   "name": "live-compact",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Live Compact × Penro Loop. Local, line-addressable recall for tool output and native compaction.",
   "license": "MIT AND Apache-2.0",
   "skills": "./skills/",

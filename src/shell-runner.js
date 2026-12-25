@@ -5,9 +5,9 @@ import { isAbsolute, resolve } from 'node:path'
 import { archive } from './ingress.js'
 import { session, CAP, state } from './shadow.js'
 
-import { safeReadOrTest } from './commands.js'
+import { safeReadOrTest, targetedRead } from './commands.js'
 import { ingressPolicy } from './session-policy.js'
-export { safeReadOrTest }
+export { safeReadOrTest, targetedRead }
 
 const quote = s => "'" + s.replaceAll("'", "'\\''") + "'"
 function catSize(cwd, args) {
@@ -74,19 +74,19 @@ function foreground(cmd, cwd, minBytes) {
   if (!args.length && /^(?:python3?|node)$/.test(name)) return false
   if (name === 'tail' && args.some(a => /^(-[a-zA-Z]*[fF]|--follow)/.test(a))) return false
   if (literal && name === 'cat') {
-    if (args.includes('-') || catSize(cwd || process.cwd(),args) < minBytes) return false
+    if (args.includes('-') || catSize(cwd || process.cwd(),args) <= minBytes) return false
   }
   return true
 }
 
 export function rewrite(home,x,s=state(home,x.session_id),win=process.platform==='win32') {
   const cmd = x.tool_input?.command
-  if (s.frozen || x.tool_name !== 'Bash' || typeof cmd !== 'string' ||
+  if (s.disabled || s.frozen || x.tool_name !== 'Bash' || typeof cmd !== 'string' ||
       cmd.length > 24000 || !cmd.trim() || cmd.includes('\0') || x.tool_input.tty || x.tool_input.run_in_background ||
       /(?:codex-live-compact|live-compact\/|shell-runner\.js|\/dev\/tty)/i.test(cmd)) return
   // EncodedCommand expands UTF-16 input past Windows' process command limit.
   if (win && Buffer.byteLength(cmd,'utf16le')>23000) return
-  const minBytes = 4 * ingressPolicy(s).threshold
+  const minBytes = 4 * ingressPolicy(s,false,{pureRead:targetedRead(cmd)}).threshold
   const eligible = args => {
     if (!x.cwd) return true
     const size = catSize(x.cwd,args)
@@ -158,7 +158,7 @@ export async function run(home, id, cmd) {
     try {
       const bytes = Buffer.concat(chunks.map(([,b]) => b))
       const stderr = chunks.filter(([out]) => out === process.stderr).slice(-2).map(([,b])=>b.toString()).join('').slice(-700)
-      result = archive(home, id, bytes, { code, stderr })
+      result = archive(home, id, bytes, { code, stderr, pureRead:targetedRead(cmd) })
     } catch { /* Full output is the fallback, never run the command twice. */ }
   }
   if (result) process.stdout.write(result.sample)

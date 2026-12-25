@@ -75,6 +75,9 @@ export function bridge(home,x) {
     state(home,id,s => {
       if (s.pending && s.pending.turn === x.turn_id) s.ready = s.pending.target
       delete s.pending
+      delete s.checkpointNotified
+      delete s.latest
+      delete s.brakingMargin
       s.noise = s.lastNoise = 0
       s.nodes = []
       compacted(s,{kind:'native',removedTokens:0,summaryTokens:0,removedSummaryCount:0})

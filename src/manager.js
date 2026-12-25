@@ -5,6 +5,18 @@ import { spawnSync } from 'node:child_process'
 import { atomic, directory, readFile, digest, locked } from './shadow.js'
 import { bundle, paths, marketData, marketFile, json } from './bundle.js'
 import { merge, strip } from './config.js'
+import { context } from './context.js'
+
+export function manageSession(home,id,command,value) {
+  switch (command) {
+    case 'disable':
+    case 'enable': return context(home,id,{action:command})
+    case 'freeze':
+    case 'unfreeze': return context(home,id,{action:'freeze',freeze:command==='freeze'})
+    case 'preset': return context(home,id,{action:command,preset:value})
+    default: throw Error('Unknown session command')
+  }
+}
 
 function ensurePath(home,dir) {
   let path = home

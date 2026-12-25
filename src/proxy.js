@@ -102,14 +102,15 @@ export function createProxy({home,upstream,guard=process.env.CODEX_LIVE_COMPACT_
         if (length>limit) return reject(res,413,'Request too large')
         chunks.push(chunk)
       }
-      const body = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)))
+      const original = Buffer.concat(chunks)
+      const body = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(original))
       const field = route[1]==='responses' ? 'input' : 'messages'
       if (body.previous_response_id || body.conversation || !Array.isArray(body[field]))
         return reject(res,400,'Use stateless input[] or messages[] without server-side conversation state')
       id = identity(h,body)
-      body[field] = project(home,id,field,body[field],{instance,request,guard,model:body.model,window:body.model_context_window})
+      const projected = project(home,id,field,body[field],{instance,request,guard,model:body.model,window:body.model_context_window})
       sessions.add(id)
-      encoded = Buffer.from(JSON.stringify(body))
+      encoded = projected===body[field] ? original : Buffer.from(JSON.stringify({...body,[field]:projected}))
     } catch (e) {
       return reject(res,400,e.code || e instanceof SyntaxError || e instanceof TypeError ? 'Invalid request or unavailable vault' : e.message)
     }
@@ -140,7 +141,7 @@ export function createProxy({home,upstream,guard=process.env.CODEX_LIVE_COMPACT_
         const sample = observer.finish()
         if (status<300 && sample) {
           state(home,id,s=>{
-            if (s.proxy?.instance===instance && s.proxy.request===request) recordUsage(s,sample.usage,sample.model,sample.window)
+            if (!s.disabled && s.proxy?.instance===instance && s.proxy.request===request) recordUsage(s,sample.usage,sample.model,sample.window)
           })
         }
         res.end()

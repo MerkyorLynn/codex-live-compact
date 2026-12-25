@@ -1,4 +1,4 @@
-# Codex Live Compact v0.2.0
+# Codex Live Compact v0.2.1
 
 <p align="center">
   <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
@@ -8,13 +8,17 @@
 
 官方 ChatGPT OAuth 登录使用默认的 **Layer 1**。插件通过 Codex CLI 或 Desktop 的原生钩子和 MCP 运行，不启动监听，不改登录与路由。**Layer 2** 只供另行配置的 API Key 提供商选择启用。请勿将订阅会话指向代理。
 
+**v0.2.1 更新** · Layer 1 每个原生压缩周期最多提醒一次。当实测上下文低于可用窗口的 65% 时，成功的定向只读命令会保留不超过 12 KiB 的完整输出。代理保护带签名的历史前缀，仍可折叠其后的安全分组。用 `disable --session ID` 可在单个会话中停用两层功能。
+
 ## v0.2.0 实测基准（前后端 26 题 + 论文对齐长程基准 + 论文 1M 超长窗口基准）
 
 `codex-cli 0.179.0` · `gpt-6.3-astra`（ChatGPT OAuth Layer 1）。以下三张图对应 **前后端 26 题全量配对（78 场审计）**、**论文对齐长程基准 `arXiv:2612.27532`（Multi-step SWE 9 阶段 + LongDS-Bench v1.1 Lite 94 轮）** 与 **论文 Table 3 `1M` 超长窗口全套（React 8 阶段全量迁移 + LongDS 145 题连续单会话，306/306 轮完赛）**：
 
 - **前后端 26 题（667 项）**：通过 **662/667（+2 项，后端 6/6 · 276/276 满分）**，总输入 **`33.00M → 23.35M（-29.25%）`**，未缓存输入 **`-18.74%`**（后端 **`-24.17%`**），单请求峰值 **`-44.06%`**，KV 缓存命中 **`97.64%`**（前端 **`95.49%`, `+1.24 pp`**）；相比 `v0.1.0` 总请求数 **`842 → 804（-38）`**、冗余检查点 **`26 → 2`**。
 - **论文对齐长程基准（`arXiv:2612.27532` §4.1）**：**Multi-step SWE（9 阶段）**通关率 **`4/9 → 5/9（+11.11 pp，等权均分 +10.00 pp）`**、未缓存输入 **`-15.69%`**、KV 命中 **`98.63% → 99.01%（+0.38 pp）`**、耗时 **`-5.72%`**；**LongDS v1.1 Lite（94 轮）**因单会话峰值仅 `65.6K`（OAuth Layer 1 仅触发 `1` 次卸载），总输入 `-1.60%`、未缓存 `-2.57%`、峰值 `-5.52%`、KV `98.20%`（`70/94` vs `76/94`）。
-- **论文 `1M` 超长窗口基准（`arXiv:2612.27532` Table 3，`1M / auto_compact 984K`）**：**React 8 阶段全量迁移（`01–08` 单会话）**连续测试均分 **`98.89%` vs `98.74%`**（二元 `3/8` 持平），Layer 1 实打实触发 **`69` 次大输出卸载**（省 ~`86.1K` token、**`0` 次误回读**），单请求峰值压低 **`-14.00%`（`489.6K → 421.1K`，`-68.5K`）**、未缓存 **`-4.71%`**、KV **`99.43% → 99.46%`**（均 `0` 次原生压缩）；**LongDS 145 题连续单会话（4 大数据集零重置）**由官方独立裁判 `GLM-5.3 Flash` 全判 `290/290`，得分 **`101/145 (69.66%) → 122/145 (84.14%, +14.48 pp)`**、KV 稳定 `99.43%`（诚实披露：因单轮 Python 返回短 JSON 未达卸载门槛，`archivedOutputs = 0`，分差主因 Stock 在 `earthquakes#18` 早期口径偏移级联，同时验证 Penro 经济门控在紧凑对话下零误切、零 KV 退化）。
+- **论文 `1M` 超长窗口基准（`arXiv:2612.27532` Table 3，`1M / auto_compact 984K`）**：**React 8 阶段全量迁移（`01–08` 单会话）**连续测试均分 **`98.89%` vs `98.74%`**（二元 `3/8` 持平），Layer 1 实打实触发 **`69` 次大输出卸载**（省 ~`86.1K` token、**`0` 次误回读**），单请求峰值压低 **`-14.00%`（`489.6K → 421.1K`，`-68.5K`）**、未缓存 **`-4.71%`**、KV **`99.43% → 99.46%`**（均 `0` 次原生压缩）；**LongDS 145 题连续单会话（4 大数据集零重置）**由官方独立裁判 `GLM-5.3 Flash` 全判 `290/290`，得分 **`101/145 (69.66%) → 122/145 (84.14%, +14.48 pp)`**、KV 稳定 `99.43%`（诚实披露：因单轮 Python 返回短 JSON 未达卸载门槛，`archivedOutputs = 0`，分差主因 Stock 在 `earthquakes#18` 早期口径偏移级联，两组实测 KV 命中率一致）。
+
+后端测试记录了 362 次回读。1M 长窗口测试中，React-8 收到 29 次检查点提醒，LongDS 在零卸载的情况下仍收到 30 次提醒。这些 v0.2.0 观测促成了本次改动。下列图表保留 v0.2.0 的实测结果。
 
 ![Codex Live Compact v0.2.0 前后端 26 题全量实测对比](docs/benchmark/charts/benchmark-codex-v020-fe-be.png)
 
@@ -72,7 +76,7 @@ node bin/codex-live-compact.js proxy --port 0 --upstream https://api.openai.com/
 
 支持无状态 POST 请求 `/v1/responses` 的 `input[]` 和 `/v1/chat/completions` 的 `messages[]`，最大 32 MiB。其他客户端应通过 `X-Live-Compact-Session` 传递与 MCP 线程相同的 ID。每段会话使用独立 ID，每次发送完整历史。暂不支持服务端托管的历史、WebSocket 和压缩请求体。各提供商对 Codex 专用工具的支持可能不同。
 
-启动前可设置 `CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD`。默认 `auto` 保护当前含签名或加密推理的轮次。`on` 禁止新增替换与预览。`off` 可选择含签名片段，可能导致上游签名校验失败。始终保留系统指令与当前用户请求，工具调用及结果只能整组处理。提示只发往上游，连续两次被拒绝或忽略后暂停。
+启动前可设置 `CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD`。默认 `auto` 扫描完整请求，锁定从开头到最后一个带签名、加密或已遮蔽的推理标记的分组。跨越该边界的调用与结果整组锁定。只有边界之后的安全分组可替换或生成预览。`on` 锁定整个请求，已有投影也会跳过。`off` 可选择含签名片段，可能导致上游签名校验失败。始终保留系统指令与当前用户请求，工具调用及结果只能整组处理。提示只发往上游，连续两次被拒绝或忽略后暂停。
 
 ## 会话控制
 
@@ -80,18 +84,24 @@ node bin/codex-live-compact.js proxy --port 0 --upstream https://api.openai.com/
 node bin/codex-live-compact.js preset experimental --session ID
 node bin/codex-live-compact.js freeze --session ID
 node bin/codex-live-compact.js unfreeze --session ID
+node bin/codex-live-compact.js disable --session ID
+node bin/codex-live-compact.js enable --session ID
 node bin/codex-live-compact.js stats --session ID
 ```
 
 ```jsonl
 {"action":"preset","preset":"latest"}
 {"action":"freeze","freeze":false}
+{"action":"disable"}
+{"action":"enable"}
 {"action":"map"}
 {"action":"replace","changes":[{"start_id":"GROUP_A","end_id":"GROUP_B","text":"Tests passed. Keep the reviewed API."}]}
 {"action":"fold","changes":[{"start_id":"SUMMARY_A","text":null},{"start_id":"SUMMARY_B","text":"Merged findings and next steps"}]}
 ```
 
-请用 `map` 返回的 ID。区间包含两端，互不重叠，以当前投影视图为准。省略 `end_id` 时只选一组。`text: null` 删除所选片段。用 `read` 读取返回的归档目标可追溯原文。代理在后续匹配的请求上应用映射，绝不改写 rollout JSONL。冻结保留已有摘要和预览，新内容原样传递。两种模式均可用 checkpoint 保存结构化锚点，传入 target 即可加载。纯钩子模式下 fold 返回 `mode: "append-only-hook"` 和实际保存结果。
+请用 `map` 返回的 ID。区间包含两端，互不重叠，以当前投影视图为准。单个 `start_id` 选择一组。`"start_id":"A..B"` 等价于 `"start_id":"A","end_id":"B"`，同一区间只用一种写法。`text: null` 删除所选片段。用 `read` 读取返回的归档目标可追溯原文。代理在后续匹配的请求上应用映射，绝不改写 rollout JSONL。冻结保留已有摘要和预览，新内容原样传递。两种模式均可用 checkpoint 保存结构化锚点，传入 target 即可加载。纯钩子模式下 fold 返回 `mode: "append-only-hook"` 和实际保存结果。
+
+`disable` 仅对当前会话生效，跳过钩子、命令包装、新归档和所有代理替换。已有归档仍可用 `read` 和 `find` 读取。通过 `stats.disabled` 或 `stats --session ID` 查看状态。`enable` 后的下一次请求会重建分组，匹配的历史编辑可以重新生效。冻结状态独立保留。
 
 ## 策略与存储
 
@@ -101,11 +111,14 @@ node bin/codex-live-compact.js stats --session ID
 | 摘要折叠估算 | 纯摘要折叠与混合折叠独立预测比率（计入 `<penro_directory>` 目录保留开销） | 单一有界保留比率 | 同 `latest` |
 | 宽泛检索（`find`） | 默认返回前 20 条匹配并附带 `narrowingHint` 收窄提示 | 默认返回前 20 条 | 同 `latest` |
 | 首次活动工作触发与调优 | 可配置（`activeWorkHysteresis` 默认 `2.0×`；DeepSeek Flash 默认 `λ = 2`） | 严格固定为 `2.0×`、`λ = 1` | 同 `latest` |
-| 归档回访反馈 | 主线累计比率（分母有界） | 主线累计比率（分母有界） | 按用户轮去重并随时间衰减，安静轮次 `τ` 平滑回落 |
+| 归档回访反馈 | 上一轮执行过策略评估且没有归档未命中时，历史未命中惩罚衰减 10% | 主线累计比率（分母有界） | 按用户轮去重并随时间衰减，安静轮次 `τ` 平滑回落 |
 | 输出过期与驻留步数 | 主线复用周期 `τ` 与轮次过期 | 主线复用周期 `τ` 与轮次过期 | 按压缩间隔估算驻留步数，维护 256 条会话滑动窗口 |
 | 摘要事实修正（Layer 2 代理模式） | 主线原位替换 | 主线原位替换 | 支持单条摘要尾部追加更正（`correction: true`）与原位重写（`override: true`） |
 
 - 默认 `latest`，别名 `vnext`。`paper-v1` 使用论文设置。`experimental` 对延迟回读和历史未命中反馈进行衰减，从压缩间隔学习携带步数。切换预设重置学习状态，保留已提交的历史映射。
+- Layer 1 在实测输入达到可用窗口的 72%，或输入加制动余量达到 85% 时提醒保存检查点。仅 `PostCompact` 重置提醒。技能仅在出现 `[shadow:...]`、`<penro_directory>` 或用户明确询问 Live Compact 时触发。
+- 只读保护适用于成功的定向 `cat`、`sed`、`nl`、`head`、`tail`、`jq`、`awk`、`grep` 和 `rg`。构建、测试日志和大文件继续按原策略判断。前缀受保护时，`latest` 会预留制动余量与 16,000 token 中的较大值。若加入新输出将达到这条线，可提前归档大结果，已锁定历史保持原样。
+- `recallHits` 记录成功取回正文的调用次数。策略反馈对每个来源每轮只计一次，每轮最多 256 个来源。目录读取、空结果和失败查询均不计入。
 - 窗口压力采用提供商用量。控制器计算前缀缓存失效、写入溢价、阶梯价格、复用和回读成本。`src/penro-rates.js` 中的参考价格和系列估值用于决策。没有精确计数时，可见文本与入口节省按每四字节一个 token 估算，未扣除回读、提示和模型请求成本。
 - macOS 和 Linux 沿用已配置的 shell，Windows 使用 PowerShell。允许包装受限的只读管道。测试、Git 和 Windows 别名可能执行项目代码，需宿主审批。宿主可拒绝改写。仅显式 `bypassPermissions` 放宽至一般前台命令。TTY 和后台任务保留原路径。前台进程退出后管道最多再等待 200 毫秒，更晚的输出可能丢失。
 - PreCompact 在可用时保存原始快照。PostCompact 将目录和最近的检查点留给下次会话启动或提交提示。`$CODEX_HOME/live-compact/shadow` 下档案与临时代理快照共享 256 MiB，按最近访问顺序轮换。会话状态、摘要和档案为私有明文，读取档案时校验 SHA-256。回读会把所选内容发送给模型。日志和摘要均应视为不可信数据。
@@ -123,7 +136,7 @@ node bin/codex-live-compact.js stats --session ID
 {"action":"stats"}
 ```
 
-行号从 1 开始且包含两端，offset 从 0 开始。默认返回 50 行，最多 200 行。长行通过 nextLine 和 nextColumn 续读，下一次指定对应行及 column。query 默认为子串，支持 /表达式/i 或 regex=true。find 搜索当前会话以及能从原生会话元数据确认的父档案。
+行号从 1 开始且包含两端，offset 从 0 开始。`read` 默认返回 120 行，最多 400 行，每次正文上限为 24,000 个字符。长行通过 nextLine 和 nextColumn 续读，下一次指定对应行及 column。query 默认为子串，支持 /表达式/i 或 regex=true。find 搜索当前会话以及能从原生会话元数据确认的父档案。
 
 <details>
 <summary>历史配对基准归档 · v0.1.0（52 场对照与等价成本核算）</summary>

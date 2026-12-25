@@ -8,14 +8,16 @@ export function archive(home,id,bytes,options={}) {
   state(home,id,s=>{ result = archiveOutput(home,id,s,bytes,options) })
   return result
 }
-export function archiveOutput(home,id,s,bytes,{ code, stderr, mcp=false, wire=false, failed=false }={}) {
-  if (s.frozen) return
-  const pricing = ingressPolicy(s,failed || Boolean(code))
+export function archiveOutput(home,id,s,bytes,{ code, stderr, mcp=false, wire=false, failed=false,
+    pureRead=false, protectedPrefix }={}) {
+  if (s.frozen || s.disabled) return
+  const pricing = ingressPolicy(s,failed || Boolean(code),{pureRead:code===0 && pureRead,protectedPrefix})
   if (bytes.length <= pricing.threshold*4) return
   const text = bytes.toString()
   if (text.includes('\0') || !Buffer.from(text).equals(bytes)) return
   const target = targetId('ingress')
-  const sample = preview(text,target,bytes.length,code,stderr)
+  // Wire results already carry their status. Match the cached replay exactly.
+  const sample = preview(text,target,bytes.length,wire ? undefined : code,stderr)
   const body = sample.slice(0,sample.lastIndexOf('[shadow:'))
   if (!pricing.worth(tokens(text),tokens(sample),tokens(body))) return
   const inline = mcp && !wire ? bytes.length : Buffer.byteLength(sample)

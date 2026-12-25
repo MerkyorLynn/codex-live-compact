@@ -1,6 +1,6 @@
 {
   "name": "codex-live-compact",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Session-local verified tool recall for Codex CLI and Desktop",
   "author": "MerkyorLynn <268568828+MerkyorLynn@users.noreply.github.com>",
   "repository": { "type": "git", "url": "git+https://github.com/MerkyorLynn/codex-live-compact.git" },

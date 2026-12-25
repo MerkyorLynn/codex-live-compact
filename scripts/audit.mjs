@@ -3,12 +3,20 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, lstatSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import { version } from '../src/bundle.js'
 
 const npm = process.env.npm_execpath
 const [pack] = JSON.parse(execFileSync(process.execPath,[npm,'pack','--dry-run','--json'],{encoding:'utf8'}))
 const pkg = JSON.parse(readFileSync('package.json','utf8'))
 assert.deepEqual(Object.keys(pkg.dependencies || {}),[])
 assert.deepEqual(Object.keys(pkg.optionalDependencies || {}),[])
+assert.equal(pack.version,pkg.version)
+assert.equal(pack.version,version)
+assert.equal(execFileSync(process.execPath,['bin/codex-live-compact.js','--version'],{encoding:'utf8'}).trim(),version)
+const init = execFileSync(process.execPath,['src/mcp-server.js'],{
+  input:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize'})+'\n',encoding:'utf8'
+})
+assert.equal(JSON.parse(init).result.serverInfo.version,version)
 assert.equal(pack.version,JSON.parse(readFileSync('plugins/live-compact/.codex-plugin/plugin.json','utf8')).version)
 const files = new Set(pack.files.map(f=>f.path.replaceAll("\\","/")))
 for (const name of ['.agents/plugins/marketplace.json','plugins/live-compact/.codex-plugin/plugin.json',
@@ -40,6 +48,16 @@ const charts = new Map([
   ['backend','bc3d7bf1c3b6e85c5cb80603dabcb0358ecbcbd2ff945b9cfaac5214e2023ada'],
   ['frontend','cbdd84f329f36f3f8e7ffdbf34a937559fdc86e614a3832555c60e09f29bc597']
 ].map(([name,hash])=>[join('docs','benchmark','charts','benchmark-codex-gpt63astra-'+name+'.png'),hash]).concat([[join('docs','penro-v120-parity-matrix.png'),'af288924abdc5ae45de8b713eaf1cd6b26e1ccf30496e0682861f64b6d055f04']]))
+for (const [name,hash] of [
+  ['fe-be','5f54d030fbaddb8ce51e44f316a4f6bbe5548478e46c9826d3ee78d8ed78a1b0'],
+  ['paper-swe-longds','a8dff1665f3ece7be0f63d794c95b54d6650c110a5f9eaf6f7f48c40fbf06b46'],
+  ['paper-1m','7dbfc40cb59c577eeb96467166fbf529df64c8e935846170dd8428233963822b']
+]) {
+  const path = 'docs/benchmark/charts/benchmark-codex-v020-'+name+'.png'
+  charts.set(join(path),hash)
+  for (const doc of ['README.md','README.en.md'])
+    assert.equal(readFileSync(doc,'utf8').split(']('+path+')').length,2,doc+' chart '+name)
+}
 const decoder = new TextDecoder('utf-8',{fatal:true})
 function check(text,path,rules=banned) {
   for (const [index,rule] of rules.entries())

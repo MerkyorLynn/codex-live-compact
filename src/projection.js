@@ -1,15 +1,13 @@
 import { digest, state, vault, targetId } from './shadow.js'
 import { tokens, preview } from './preview.js'
 import { readable } from './penro-structure-view.js'
-import { compacted, decide, observeRead, userTurn } from './session-policy.js'
+import { compacted, decide, observeRead, userTurn, proxyActive } from './session-policy.js'
 import { archiveOutput } from './ingress.js'
 import { directoryText } from './bridge.js'
+import { targetedRead } from './commands.js'
 import { failedCalls } from './penro-read-targets.js'
 
-export function proxyActive(s) {
-  if (!s.proxy?.pid) return false
-  try { process.kill(s.proxy.pid,0); return true } catch { return false }
-}
+export { proxyActive }
 const size = value => tokens(JSON.stringify(value))
 const sum = nodes => nodes.reduce((n,g)=>n+g.tokens,0)
 const calls = item => item.type==='function_call' || item.type==='custom_tool_call'
@@ -17,18 +15,28 @@ const calls = item => item.type==='function_call' || item.type==='custom_tool_ca
   : (item.tool_calls || []).map(c=>({id:c.id,name:c.function?.name,args:c.function?.arguments}))
 const isResult = m => m.role==='tool' || ['function_call_output','custom_tool_call_output'].includes(m.type)
 const resultId = m => m.tool_call_id ?? m.call_id
-const signed = m => m.encrypted_content || m.signature || m.reasoning_signature ||
-  Array.isArray(m.content) && m.content.some(v=>v?.signature || v?.encrypted_content)
+function signed(m) {
+  if (!m || typeof m!=='object') return false
+  if (m.type==='redacted_thinking' || m.type==='signature' || m.type==='redacted' ||
+      m.encrypted_content!=null || m.signature!=null || m.reasoning_signature!=null ||
+      m.redacted_thinking!=null || (m.type==='reasoning' && (m.encrypted!=null || m.encryptedContent!=null))) return true
+  const blocks = m.source?.replayState?.blocks
+  return (Array.isArray(blocks) && blocks.some(signed)) ||
+    (Array.isArray(m.content) && m.content.some(signed))
+}
 const instructions = m => ['system','developer'].includes(m.role)
 
 // A single group covers parallel calls and every response, even in reverse order.
 // Prefix chaining disambiguates identical messages and pins edits to one lineage.
 export function wireGroups(items,format,guard='auto') {
+  return groupWire(items,format,guard).groups
+}
+function groupWire(items,format,guard='auto') {
   if (!['auto','on','off'].includes(guard)) throw Error('Invalid append-only guard')
   const seen = new Set(), pending = new Set(), groups = []
   let chain = format, batch = []
-  const active = items.findLastIndex(m=>m.role==='user')
-  const protectedTurn = guard==='auto' && items.slice(Math.max(active,0)).some(signed)
+  const active = items.findLastIndex(m=>m?.role==='user')
+  const lastProtectedIndex = guard==='auto' ? items.findLastIndex(signed) : -1
   for (const [i,m] of items.entries()) {
     if (!m || typeof m!=='object' || Array.isArray(m)) throw Error('Invalid wire item')
     if (m.type==='item_reference') throw Error('Use stateless input without server-managed references')
@@ -50,13 +58,14 @@ export function wireGroups(items,format,guard='auto') {
     if (pending.size) continue
     chain = digest(chain+'\n'+JSON.stringify(batch))
     const kind = m.role==='user' ? 'user' : 'work'
-    const locked = guard==='on' || batch.some(instructions) || i===active ||
-      (protectedTurn && i>=active)
+    const first = i-batch.length+1
+    const locked = guard==='on' || first<=lastProtectedIndex || batch.some(instructions) ||
+      (first<=active && active<=i)
     groups.push({id:'r'+chain.slice(0,20),kind,locked,active:i>=active,items:batch,tokens:size(batch)})
     batch = []
   }
   if (pending.size) throw Error('Missing tool result')
-  return groups
+  return {groups,protectedPrefix:guard==='on' || lastProtectedIndex>=0}
 }
 
 function summaryItem(text,target) {
@@ -67,25 +76,38 @@ function replay(groups,edits) {
   for (const {ids,text,target,correction} of edits || []) {
     const start = nodes.findIndex(g=>g.id===ids[0])
     if (start<0 || !ids.every((id,i)=>nodes[start+i]?.id===id)) continue
-    // A retry or a truncated branch can make an old prompt the current one.
-    if (nodes.slice(start,start+ids.length).some(n=>n.active && n.kind==='user')) continue
+    // Appended reasoning or a truncated retry can lock a formerly editable span.
+    if (nodes.slice(start,start+ids.length).some(n=>n.locked)) continue
     const priorText = correction && typeof nodes[start]?.items?.[0]?.content==='string'
       ? nodes[start].items[0].content.split('\n<penro_directory>')[0].trim()+'\nFactual correction: '+text
       : text
     const items = priorText===null ? [] : [summaryItem(priorText,target)]
     const replacements = items.length ? [{id:target,kind:'summary',items,tokens:size(items),
-      active:nodes[start].active,locked:nodes.slice(start,start+ids.length).some(n=>n.locked)}] : []
+      active:nodes[start].active,locked:false}] : []
     nodes.splice(start,ids.length,...replacements)
   }
   return nodes
 }
-function ingress(home,id,s,g,learn) {
+function shellRead(call,m,value) {
+  if (!/^(bash|sh|shell|zsh|exec|exec_command|run_command)$/i.test(call.name)) return false
+  const exit = m.exit_code ?? value?.exit_code
+  if (exit!==0 && (exit!=null || typeof value!=='string' ||
+      !/^(?:Process exited with code 0|Exit code: 0)\s*$/im.test(value))) return false
+  let args = call.args
+  if (typeof args==='string') {
+    try { args = JSON.parse(args) } catch { return false }
+  }
+  const cmd = args?.command ?? args?.cmd
+  return typeof cmd==='string' && targetedRead(cmd)
+}
+function ingress(home,id,s,g,learn,protectedPrefix) {
+  if (g.locked) return
   const lookup = new Map(g.items.flatMap(calls).map(c=>[c.id,c]))
   if (!lookup.size) return
   const failures = failedCalls(g.items.filter(isResult).map(m=>{
     const text = m.output ?? m.content
     return {resultFor:resultId(m),isError:m.isError || m.status==='failed' ||
-      text?.isError || typeof text==='string' && /(?:exit code |exited with code )[1-9]|"isError"\s*:\s*true/i.test(text)}
+      text?.isError || m.exit_code || text?.exit_code || typeof text==='string' && /(?:exit code:? |exited with code )[1-9]|"isError"\s*:\s*true/i.test(text)}
   }))
   g.items = g.items.map(m=>{
     if (!isResult(m)) return m
@@ -93,7 +115,7 @@ function ingress(home,id,s,g,learn) {
     const failed = failures.has(call.id)
     if (learn) observeRead(s,call.name,call.args,failed)
     if (call.name?.endsWith('live_compact_context') ||
-        (call.name==='exec' && call.args?.includes('live_compact_context'))) return m
+        (call.name==='exec' && typeof call.args==='string' && call.args.includes('live_compact_context'))) return m
     const field = m.role==='tool' ? 'content' : 'output'
     const value = m[field]
     if (value==null) return m
@@ -108,8 +130,10 @@ function ingress(home,id,s,g,learn) {
       if (!v.has(target)) v.put(target,bytes,{inline:Buffer.byteLength(sample),mcp:true,wire:true})
       return {...m,[field]:sample}
     }
-    if (s.frozen || g.locked) return m
-    const stored = archiveOutput(home,id,s,bytes,{mcp:true,wire:true,failed})
+    if (s.frozen) return m
+    const pureRead = !failed && shellRead(call,m,value)
+    const stored = archiveOutput(home,id,s,bytes,{mcp:true,wire:true,failed,protectedPrefix,pureRead,
+      code:pureRead ? 0 : undefined})
     if (!stored) return m
     s.wire ??= {}
     s.wire[key] = stored.target
@@ -119,11 +143,12 @@ function ingress(home,id,s,g,learn) {
 }
 
 const describe = ({id,kind,tokens,locked,active})=>({id,kind,tokens,locked,active,complete:!locked})
-export function project(home,id,format,items,{instance,request,guard,model,window}) {
-  const groups = wireGroups(items,format,guard)
+export function project(home,id,format,items,{instance,request,guard='auto',model,window}) {
+  const {groups,protectedPrefix} = groupWire(items,format,guard)
   const raw = new Map(groups.map(g=>[g.id,g.items]))
   let result, obsolete
   state(home,id,s=>{
+    if (s.disabled) { result = items; return }
     if (proxyActive(s) && s.proxy.instance!==instance) throw Error('Session bound to another proxy')
     const previous = s.proxy
     const nodes = replay(groups,s.edits)
@@ -137,14 +162,15 @@ export function project(home,id,format,items,{instance,request,guard,model,windo
     if (typeof model==='string' && model.length<=256) s.model = model
     if (Number.isSafeInteger(window) && window>0) s.window = window
     const seen = new Set(previous?.nodes.map(n=>n.id))
-    for (const g of nodes) ingress(home,id,s,g,!s.frozen && !seen.has(g.id))
+    for (const g of nodes) ingress(home,id,s,g,!s.frozen && !seen.has(g.id),protectedPrefix)
     const outgoing = nodes.flatMap(g=>g.items)
     const meta = nodes.map(describe)
     const fingerprint = digest(JSON.stringify(meta))
     // The MCP process needs a bounded, integrity-checked copy of editable sources.
     const v = vault(home,id)
     let snapshot = previous?.snapshot
-    if (s.frozen || guard==='on') {
+    const eligible = !s.frozen && guard!=='on' && meta.some(n=>!n.locked)
+    if (!eligible) {
       obsolete = snapshot
       snapshot = undefined
     } else if (previous?.fingerprint!==fingerprint || !snapshot || !v.has(snapshot)) {
@@ -153,8 +179,7 @@ export function project(home,id,format,items,{instance,request,guard,model,windo
       const body = nodes.map(n=>n.locked ? null : raw.get(n.id) ?? n.items)
       v.put(snapshot,JSON.stringify(body),{transient:true})
     }
-    s.proxy = {pid:process.pid,instance,request,format,guard,turn,nodes:meta,fingerprint,snapshot}
-    const eligible = !s.frozen && guard!=='on' && !items.slice(Math.max(0,items.findLastIndex(m=>m.role==='user'))).some(m=>guard==='auto' && signed(m))
+    s.proxy = {pid:process.pid,instance,request,format,guard,protectedPrefix,turn,nodes:meta,fingerprint,snapshot}
     if (eligible && previous?.fingerprint!==fingerprint) {
       const d = decide(s,meta)
       if (s.outstanding) {
@@ -169,8 +194,8 @@ export function project(home,id,format,items,{instance,request,guard,model,windo
         s.notices = (s.notices || 0)+1
       }
     }
-    wireGroups(outgoing,format,'off')
-    result = outgoing
+    result = outgoing.length===items.length && outgoing.every((m,i)=>m===items[i]) ? items : outgoing
+    if (result!==items) wireGroups(result,format,'off')
   })
   if (obsolete) vault(home,id).discardSnapshot(obsolete)
   return result
@@ -178,13 +203,16 @@ export function project(home,id,format,items,{instance,request,guard,model,windo
 
 function ranges(nodes,args,preset='latest') {
   let changes = args.changes ?? args.ranges
-  if (!changes) {
+  if (changes===undefined) {
     const first = nodes.findIndex(g=>!g.locked && !g.active)
     const start = first<0 ? nodes.findIndex(g=>!g.locked) : first
     let end = start
     while (nodes[end+1] && !nodes[end+1].locked && nodes[end+1].active===nodes[start]?.active) end++
-    changes = [{start_id:args.start_id ?? args.start ?? nodes[start]?.id,
-      end_id:args.end_id ?? args.end ?? (args.start_id==null && args.start==null ? nodes[end]?.id : undefined),
+    const implicit = args.start_id===undefined && args.start===undefined
+    if (implicit && (args.end_id!==undefined || args.end!==undefined)) throw Error('Provide start_id with end_id. Use IDs from map.')
+    if (implicit && start<0) throw Error('Protected range. No editable groups in map.')
+    changes = [{start_id:implicit ? nodes[start].id : args.start_id ?? args.start,
+      end_id:implicit ? nodes[end].id : args.end_id===undefined ? args.end : args.end_id,
       text:args.text===undefined ? args.summary : args.text,
       ...(args.correction!==undefined && {correction:args.correction}),
       ...(args.override!==undefined && {override:args.override})}]
@@ -193,17 +221,30 @@ function ranges(nodes,args,preset='latest') {
   const locate = key=>Number.isSafeInteger(key) ? key : nodes.findIndex(g=>g.id===key)
   const used = new Set()
   return changes.map(c=>{
+    if (!c || typeof c!=='object' || Array.isArray(c)) throw Error('Each range needs start_id and text.')
     for (const flag of ['correction','override']) {
       if (Object.hasOwn(c,flag) && (preset!=='experimental' || typeof c[flag]!=='boolean'))
         throw Error('Expected boolean correction or override in experimental only')
     }
-    const start = locate(c.start_id ?? c.start)
-    const end = locate(c.end_id ?? c.end ?? start)
-    if (start<0 || end<start || end>=nodes.length) throw Error('Unknown or reversed range')
+    let a = c.start_id ?? c.start
+    let b = c.end_id===undefined ? c.end : c.end_id
+    if (typeof a==='string' && a.includes('..')) {
+      if (b!==undefined) throw Error('Use A..B alone or separate start_id and end_id, never both.')
+      const pair = /^\s*([^\s.]+)\s*\.\.\s*([^\s.]+)\s*$/.exec(a)
+      if (!pair) throw Error('Invalid start_id range. Use A..B with two group IDs from map.')
+      a = pair[1]
+      b = pair[2]
+    }
+    if (typeof b==='string' && b.includes('..')) throw Error('end_id takes one ID. Put A..B in start_id alone.')
+    const start = locate(a)
+    if (start<0 || start>=nodes.length) throw Error('Unknown start_id. Choose the first group ID from the current map.')
+    const end = b===undefined ? start : locate(b)
+    if (end<0 || end>=nodes.length) throw Error('Unknown end_id. Choose the last group ID from the current map.')
+    if (end<start) throw Error('Reversed range. Place start_id before end_id in map order.')
     const selected = nodes.slice(start,end+1)
     for (const g of selected) {
       if (g.locked) throw Error('Protected range. Keep instructions, active prompt and signed reasoning intact.')
-      if (used.has(g.id)) throw Error('Overlapping ranges')
+      if (used.has(g.id)) throw Error('Overlapping ranges. Use each group at most once.')
       used.add(g.id)
     }
     if ((c.correction || c.override) && (selected.length!==1 || selected[0].kind!=='summary' || c.text===null || (c.correction && c.override)))
@@ -215,10 +256,12 @@ function ranges(nodes,args,preset='latest') {
 }
 
 export function replaceRanges(home,id,s,args) {
+  if (s.disabled) throw Error('Session disabled. Use enable first.')
   if (s.frozen) throw Error('Session frozen')
   const {nodes,snapshot,guard} = s.proxy
-  if (guard==='on' || !snapshot) throw Error('Append-only guard active or snapshot unavailable')
+  if (guard==='on') throw Error('Append-only guard active')
   const edits = ranges(nodes,args,s.preset || 'latest')
+  if (!snapshot) throw Error('Snapshot unavailable. Refresh map after the next request.')
   const v = vault(home,id)
   const source = JSON.parse(v.get(snapshot).body)
   const selected = edits.flatMap(e=>e.selected)

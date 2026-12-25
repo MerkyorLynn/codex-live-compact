@@ -1,3 +1,14 @@
+import { shellInputs } from './penro-read-targets.js'
+
+// A retention hint only. Never use this classifier to grant shell permission.
+export function targetedRead(cmd) {
+  if (/[;&<>\r\n`]|\$\(|\b(?:system|getline)\b|--(?:pre|in-place)\b/.test(cmd)) return false
+  // A quoted pipe in a search pattern or jq filter is part of one operand.
+  const stages = cmd.replace(/'[^']*'|"[^"]*"/g,word=>word.replaceAll('|',' ')).split('|')
+  if (!stages.every(stage=>/^\s*(?:cat|sed|nl|head|tail|jq|awk|grep|rg)(?:\s|$)/.test(stage))) return false
+  return shellInputs(stages[0]).some(file=>file!=='-')
+}
+
 // Parse a deliberately small literal shell grammar. Reject substitutions even
 // inside quotes. No backslash escapes on POSIX, no PowerShell expressions.
 function words(stage,win) {

@@ -1,6 +1,20 @@
 // Penro Loop v1.2.0, Xiangjin Xie (muzhi-xie/penro-loop). Apache-2.0.
 // Adapted for Codex Live Compact. See NOTICE and LICENSE-PENRO.
+// USD per million tokens: input, cached input, output. Use standard short
+// context rates and the existing off-peak baseline for DeepSeek.
 const MODEL_CATALOG = {
+    'gpt-6.3-astra': {rates: [8, 0.4, 40]},
+    'gpt-6.2-sol': {rates: [2, 0.1, 10]},
+    'gpt-6.1-terra': {rates: [1, 0.05, 5]},
+    'gpt-6-luna': {rates: [0.1, 0.01, 0.5]},
+    'gemini-4-carbon': {rates: [4, 0.2, 20]},
+    'gemini-4-neon': {rates: [3, 0.15, 15]},
+    'gemini-4-hydrogen': {rates: [1.5, 0.075, 7.5]},
+    'gemini-helium': {rates: [1.5, 0.075, 7.5]},
+    'glm-5': {rates: [1, 0.2, 3.2]},
+    'glm-5.3': {rates: [1.4, 0.26, 4.4]},
+    'glm-5.3-flash': {rates: [0.15, 0.03, 0.5]},
+    'glm-5.3-flashx': {rates: [0.37, 0.075, 1.25]},
     'gpt-5.4': {
         rates: [
             2.5,
@@ -126,19 +140,36 @@ export function resolveDefaultLambda(model) {
 }
 // Family estimates are for decisions only. Exact cards and host rates take precedence.
 function family(key) {
-    if (/^gpt-(?:6\.[23]|5)/.test(key)) return [2.5, 0.25, 15];
+    const card = id => [...MODEL_CATALOG[id].rates];
+    if (/^gpt-6(?:[.-]|$)/.test(key)) {
+        if (key.includes('astra') || /^gpt-6\.3$/.test(key)) return card('gpt-6.3-astra');
+        if (key.includes('terra')) return card('gpt-6.1-terra');
+        if (key.includes('luna')) return card('gpt-6-luna');
+        return card('gpt-6.2-sol');
+    }
+    if (/^gemini-(?:4|helium|pro-orchestrator-neon)(?:[.-]|$)/.test(key)) {
+        if (key.includes('carbon')) return card('gemini-4-carbon');
+        if (key.includes('helium') || key.includes('hydrogen') || key.includes('flash')) return card('gemini-helium');
+        return card('gemini-4-neon');
+    }
+    if (/^glm-5(?:[.-]|$)/.test(key)) {
+        if (key.includes('flashx')) return card('glm-5.3-flashx');
+        if (key.includes('flash')) return card('glm-5.3-flash');
+        return card('glm-5.3');
+    }
+    if (/^gpt-5/.test(key)) return [2.5, 0.25, 15];
     if (/^o3/.test(key)) return [2, 0.5, 8];
     if (/^o4/.test(key)) return [1.1, 0.275, 4.4];
     if (key.startsWith('claude-')) {
         if (key.includes('opus')) return [5, 0.5, 25];
         return key.includes('haiku') ? [1, 0.1, 5] : [3, 0.3, 15];
     }
-    if (key.startsWith('deepseek-')) return key.includes('flash') ? [0.15, 0.003, 0.6] : [0.66, 0.022, 1.98];
+    if (key.startsWith('deepseek-')) return card(key.includes('flash') ? 'deepseek-v4-flash' : 'deepseek-v4-pro');
     return [10, 1, 50];
 }
 export function resolvePricingCliff(model) {
     const key = normalizeModelId(model);
-    if (/^gpt-(?:6\.[23]|5)/.test(key)) return 272000;
+    if (/^gpt-(?:6(?:[.-]|$)|5)/.test(key)) return 272000;
     if (key.startsWith('claude-')) return 200000;
     return MODEL_CATALOG[key]?.pricingCliffTokens;
 }

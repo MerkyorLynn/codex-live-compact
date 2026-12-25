@@ -33,7 +33,7 @@ export function preview(text, target, bytes, exit, stderr = '') {
   if (exit != null) parts.push('[exit code ' + exit + ']')
   parts.push('[shadow:' + target + '] (lines 1..' + lines.length + ', ' + bytes +
     ' bytes)\nRecall omitted lines via live_compact_context: ' +
-    JSON.stringify({action:'read',target:target+'#L30-L80'}) + ' or ' +
+    JSON.stringify({action:'read',target:target+'#L30-L150'}) + ' or ' +
     JSON.stringify({action:'find',target,query:'...'}))
   return parts.filter(Boolean).join('\n') + '\n'
 }

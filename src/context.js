@@ -46,19 +46,40 @@ function matching(rows, pattern, limit, deadline) {
   return found
 }
 function recall(home,id,targets) {
-  state(home,id,s => { s.hits = (s.hits || 0) + 1; if (!s.frozen) feedback(s,targets) })
+  state(home,id,s => {
+    s.hits = (s.hits || 0) + 1
+    if (!s.frozen && !s.disabled) feedback(s,targets)
+  })
 }
 export function context(home, id, args) {
   session(id)
   const { action, target, query } = args
+  if (action==='disable' || action==='enable') {
+    const disabled = action==='disable'
+    let obsolete
+    state(home,id,s=>{
+      if (!!s.disabled===disabled) return
+      s.disabled = disabled
+      if (!disabled) return
+      // Keep durable archives and edits, invalidate the current editable view.
+      obsolete = s.proxy?.snapshot
+      delete s.proxy
+      delete s.outstanding
+      delete s.pending
+    })
+    if (obsolete) vault(home,id).discardSnapshot(obsolete)
+    return {disabled}
+  }
   if (action==='stats' || action==='map') {
     const s = state(home,id)
-    const active = proxyActive(s)
+    const active = !s.disabled && proxyActive(s)
     return {...stats(home,id).sessions[0],preset:resolvePreset(s.preset),frozen:!!s.frozen,
-      mode:active?'projection-proxy':'append-only-hook',groups:active?s.proxy.nodes:[],
+      mode:s.disabled?'disabled':active?'projection-proxy':'append-only-hook',groups:active?s.proxy.nodes:[],
       replacements:s.replacements || 0,usage:s.usage,model:s.model,window:s.window,
       strikes:s.strikes || 0,brakingMargin:s.brakingMargin}
   }
+  if (action!=='read' && action!=='find' && state(home,id).disabled)
+    throw Error('Session disabled. Use enable first.')
   if (action==='freeze') {
     if (typeof args.freeze!=='boolean') throw Error('Provide freeze true or false')
     return {frozen:state(home,id,s=>{s.frozen=args.freeze}).frozen}
@@ -69,7 +90,7 @@ export function context(home, id, args) {
     state(home,id,s=>{
       if (resolvePreset(s.preset)===preset) return
       s.preset = preset
-      for (const k of ['policy','trials','files','intervals','strikes','outstanding']) delete s[k]
+      for (const k of ['policy','trials','files','recalled','intervals','strikes','outstanding']) delete s[k]
     })
     return {preset}
   }
@@ -107,7 +128,7 @@ export function context(home, id, args) {
     return {target:key,index:'fold:index',references:refs.length,checkpointSaved:true,appliedToHistory:false,...(edit && fallback)}
   }
   const pattern = matcher(query,args.regex)
-  const offset = int(args.offset,0,0), limit = Math.min(200,int(args.limit,action==='find'?20:50))
+  const offset = int(args.offset,0,0), limit = Math.min(400,int(args.limit,action==='find'?20:120))
   const deadline = Date.now() + 4000
   if (action === 'find') {
     if (!pattern) throw Error('Query required')
@@ -123,7 +144,7 @@ export function context(home, id, args) {
       }
       if (hits.length >= limit) break
     }
-    if (hits.length) recall(home,id,hits.map(h=>h.target))
+    if (hits.length && args.index!==true) recall(home,id,hits.map(h=>h.target))
     const preset = resolvePreset(state(home,id).preset)
     return args.limit===undefined && hits.length===20 && preset!=='paper-v1'
       ? { hits, truncated:true, narrowingHint:'20 matches returned. Narrow the query or target, or continue with offset '+(offset+20)+'.' }
@@ -151,7 +172,7 @@ export function context(home, id, args) {
   if (last < first) throw Error('Invalid range')
   const start = first - 1 + offset
   const result = { target:key, lines:[] }
-  let room = 12000, column = int(args.column,0,0)
+  let room = 24000, column = int(args.column,0,0)
   for (const [i] of matching(rows.slice(start,last),pattern,limit+1,deadline)) {
     const line = i+start+1
     if (room <= 0 || result.lines.length >= limit) { result.nextLine = line; break }
@@ -161,6 +182,6 @@ export function context(home, id, args) {
     room -= value.length
     column = 0
   }
-  if (result.lines.length) recall(home,id,[key])
+  if (result.lines.length && key!=='fold:index' && args.index!==true) recall(home,id,[key])
   return result
 }

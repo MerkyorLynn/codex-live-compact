@@ -6,7 +6,7 @@ import { digest, readFile } from './shadow.js'
 
 const source = fileURLToPath(new URL('../', import.meta.url))
 export const name = 'live-compact', pluginId = name+'@'+name
-export const version = '0.2.0'
+export const version = '0.2.1'
 export const events = ['SessionStart','UserPromptSubmit','PreToolUse','PostToolUse','PostModelRequest','PreCompact','PostCompact']
 export const paths = home => {
   const base = join(home,name)

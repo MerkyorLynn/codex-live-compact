@@ -2,7 +2,8 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { manage, doctor } from '../src/manager.js'
+import { version } from '../src/bundle.js'
+import { manage, manageSession, doctor } from '../src/manager.js'
 import { context } from '../src/context.js'
 import { startProxy, loopback } from '../src/proxy.js'
 import { stats } from '../src/shadow.js'
@@ -15,8 +16,8 @@ try {
   }})
   const command = positionals[0]
   const home = resolve(values['codex-home'] || process.env.CODEX_HOME || join(homedir(),'.codex'))
-  const usage = 'codex-live-compact install|uninstall|doctor|stats [--codex-home DIR] [--json]\ninstall [--dry-run]   uninstall [--purge-shadow]   stats [--session ID]\npreset latest|paper-v1|experimental --session ID   freeze|unfreeze --session ID\nproxy [--port 0|PORT] [--upstream https://api.openai.com/v1] [--print-config]'
-  if (values.help || values.version) console.log(values.version ? '0.2.0' : usage)
+  const usage = 'codex-live-compact install|uninstall|doctor|stats [--codex-home DIR] [--json]\ninstall [--dry-run]   uninstall [--purge-shadow]   stats [--session ID]\npreset latest|paper-v1|experimental --session ID   freeze|unfreeze|disable|enable --session ID\nproxy [--port 0|PORT] [--upstream https://api.openai.com/v1] [--print-config]'
+  if (values.help || values.version) console.log(values.version ? version : usage)
   else if (command==='proxy') {
     if (positionals.length!==1 || values.session || values['dry-run'] || values['purge-shadow']) throw Error(usage)
     const server = await startProxy({home,port:values.port,upstream:values.upstream})
@@ -27,10 +28,9 @@ try {
     else console.log(JSON.stringify({base_url:url}))
     for (const sig of ['SIGINT','SIGTERM']) process.once(sig,()=>server.close())
   }
-  else if (['preset','freeze','unfreeze'].includes(command)) {
+  else if (['preset','freeze','unfreeze','disable','enable'].includes(command)) {
     if (!values.session || positionals.length!==(command==='preset'?2:1) || values['dry-run'] || values['purge-shadow']) throw Error(usage)
-    const args = command==='preset'?{action:command,preset:positionals[1]}:{action:'freeze',freeze:command==='freeze'}
-    console.log(JSON.stringify(context(home,values.session,args)))
+    console.log(JSON.stringify(manageSession(home,values.session,command,positionals[1])))
   }
   else {
     if (positionals.length !== 1 || !['install','uninstall','doctor','stats'].includes(command) ||

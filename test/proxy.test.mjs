@@ -158,20 +158,87 @@ test('parallel calls are indivisible, missing, duplicate and orphan results fail
   assert.equal(requests.length,2)
   assert.throws(()=>wireGroups([{type:'function_call'}],'input','off'))
 })
-test('auto protects active signed reasoning and its outputs, still allows earlier clean ranges',async t=>{
+test('auto locks through the last protected item across turns and nested blocks',()=>{
+  for (const marker of [
+    {encrypted_content:'x'},{signature:'x'},{reasoning_signature:'x'},{redacted_thinking:'x'},
+    {type:'redacted_thinking'},{type:'reasoning',encrypted_content:'x'},{type:'reasoning',signature:'x'},
+    {source:{replayState:{blocks:[{signature:'x'}]}}},
+    {source:{replayState:{blocks:[{type:'redacted_thinking'}]}}},
+    {content:[{type:'text'},{content:[{reasoning_signature:'x'}]}]},
+    {content:[{type:'redacted_thinking'}]}
+  ]) {
+    const items=[prompt('past'),{signature:'first'},answer('middle'),marker,answer('safe'),
+      prompt('active'),answer('safe too')]
+    assert.deepEqual(wireGroups(items,'input').map(g=>g.locked),[true,true,true,true,false,true,false])
+    assert.deepEqual(wireGroups(items,'input','off').map(g=>g.locked),[false,false,false,false,false,true,false])
+    assert.ok(wireGroups(items,'input','on').every(g=>g.locked))
+  }
+  assert.equal(wireGroups([{type:'reasoning',summary:[]}],'input')[0].locked,false)
+  const [a,ar]=tools(false,'a'),[b,br]=tools(false,'b')
+  const groups=wireGroups([a,b,{...br,signature:'x'},ar,answer('after')],'input')
+  assert.deepEqual(groups.map(g=>g.locked),[true,false])
+})
+for (const chat of [false,true]) {
+  test((chat?'Chat':'Responses')+' rechecks old edits and previews when reasoning protects the prefix',async t=>{
+    const {send,ctx,home}=await fixture(t)
+    const past=[{role:'developer',content:'binding'},prompt('old'),answer('work'),...tools(chat,'past')]
+    const initial=[...past,prompt('current')]
+    const first=await send(initial,{chat})
+    assert.match(first[4].output ?? first[4].content,/shadow:ingress/)
+    ctx('replace',{start_id:ctx('map').groups[2].id,text:'old summary'})
+    assert.match((await send(initial,{chat}))[2].content,/old summary/)
+    const marker=chat?answer([{type:'thinking',signature:'protected'}]):{type:'reasoning',encrypted_content:'protected'}
+    const prefix=[...initial,marker]
+    assert.deepEqual(await send(prefix,{chat}),prefix)
+    assert.equal(state(home,'alpha').proxy.snapshot,undefined)
+    const steps=state(home,'alpha').steps
+    const items=[...prefix,...tools(chat,'safe'),answer('after')]
+    const wire=await send(items,{chat})
+    assert.deepEqual(wire.slice(0,prefix.length),prefix)
+    assert.match(wire.at(-2).output ?? wire.at(-2).content,/shadow:ingress/)
+    assert.equal(state(home,'alpha').steps,steps+1)
+    const groups=ctx('map').groups
+    assert.deepEqual(groups.map(g=>g.locked),[true,true,true,true,true,true,false,false])
+    for (const g of groups.slice(0,6)) assert.throws(()=>ctx('replace',{start_id:g.id,text:null}),/Protected/)
+    assert.throws(()=>ctx('replace',{start_id:groups[5].id+'..'+groups[6].id,text:null}),/Protected/)
+    const receipt=ctx('fold',{start_id:groups[6].id+' .. '+groups[7].id,text:'safe span'})
+    assert.deepEqual(receipt.changes[0].sources,groups.slice(6).map(g=>g.id))
+    const edited=await send(items,{chat})
+    assert.deepEqual(edited.slice(0,prefix.length),prefix)
+    assert.match(edited[prefix.length].content,/safe span/)
+    const next=[...items,marker,prompt('next'),answer('editable')]
+    assert.deepEqual(await send(next,{chat}),next)
+    assert.deepEqual(ctx('map').groups.map(g=>g.locked),[true,true,true,true,true,true,true,true,true,true,false])
+    assert.equal(ctx('stats').strikes,0)
+  })
+}
+test('newly protected proxy can offload the safe suffix at the exact braking line',async t=>{
+  const {send,home}=await fixture(t)
+  state(home,'alpha',s=>{s.latest=982000;s.window=1000000})
+  const items=[prompt('now'),{type:'redacted_thinking'},...tools(false,'new','x'.repeat(8000))]
+  const wire=await send(items)
+  assert.deepEqual(wire.slice(0,3),items.slice(0,3))
+  assert.match(wire[3].output,/shadow:ingress/)
+  assert.equal(state(home,'alpha').proxy.protectedPrefix,true)
+})
+test('range shorthand is unambiguous, disjoint, ordered and atomic',async t=>{
   const {send,ctx}=await fixture(t)
-  const active=[prompt('new'),{type:'reasoning',encrypted_content:'signed',summary:[]},...tools(false,'secret')]
-  const items=[{role:'developer',content:'binding'},prompt('old'),answer(large),...active]
-  assert.deepEqual(await send(items),items)
-  const groups=ctx('map').groups
-  assert.deepEqual(groups.map(g=>g.locked),[true,false,false,true,true,true])
-  for (const i of [0,3,4,5]) assert.throws(()=>ctx('replace',{start_id:groups[i].id,text:null}),/Protected/)
+  const items=[answer('a'),answer('b'),answer('c'),prompt('current')]
+  await send(items)
+  const [a,b,c,d]=ctx('map').groups.map(g=>g.id)
+  for (const [args,err] of [
+    [{start_id:'unknown'},/Unknown start_id/],[{start_id:a,end_id:'unknown'},/Unknown end_id/],
+    [{start_id:b+'..'+a},/Reversed/],[{start_id:a+'..'+b,end_id:c},/never both/],
+    [{start_id:a+'..'},/Invalid start_id/],[{start_id:a+'...'+b},/Invalid start_id/],
+    [{start_id:a+'..'+b+'..'+c},/Invalid start_id/],[{start_id:a,end_id:b+'..'+c},/one ID/],
+    [{start_id:a+'..'+d},/Protected/],[{end_id:b},/Provide start_id/]
+  ]) assert.throws(()=>ctx('replace',{...args,text:'bad'}),err)
+  assert.throws(()=>ctx('replace',{changes:[{start_id:a+'..'+b,text:'first'},{start_id:b+'..'+c,text:null}]}),/Overlapping/)
   assert.equal(ctx('stats').replacements,0)
-  ctx('replace',{start_id:groups[1].id,end_id:groups[2].id,text:'done'})
-  const out=await send(items)
-  assert.deepEqual(out.slice(-active.length),active)
-  assert.equal(out[0].role,'developer')
-  assert.equal(ctx('stats').strikes,0)
+  assert.deepEqual(await send(items),items)
+  const result=ctx('replace',{changes:[{start_id:a+' .. '+b,text:'merged'},{start_id:c,text:null}]})
+  assert.deepEqual(result.changes.map(r=>r.sources),[[a,b],[c]])
+  assert.equal((await send(items)).length,2)
 })
 test('guard on forbids new edits and offload, off unlocks signed spans, never active prompt',async t=>{
   const items=[prompt('new'),{type:'reasoning',encrypted_content:'signed'},...tools(false,'x')]
@@ -206,13 +273,14 @@ test('rejects OAuth hosts, redirects, browser traffic, ambiguous identity and st
 test('notices exist only on the wire and stop after two ignored opportunities',async t=>{
   const {send,ctx,home}=await fixture(t)
   const items=[prompt('first'),answer(large),prompt('second')]
-  let notices=0
-  for (let i=0;i<12;i++) {
+  // At the Astra cache rate this fixture reaches the rent threshold every seven requests.
+  const notices=[]
+  for (let i=0;i<21;i++) {
     items.push(answer('work '+i))
     const out=await send(items)
-    if (out.at(-1).content.includes('<live_compact_notice>')) notices++
+    if (out.at(-1).content.includes('<live_compact_notice>')) notices.push(i+1)
   }
-  assert.equal(notices,2)
+  assert.deepEqual(notices,[7,14])
   assert.equal(ctx('stats').strikes,2)
   assert.doesNotMatch(JSON.stringify(items),/live_compact_notice/)
   const prior=ctx('map').groups[1]
@@ -262,4 +330,49 @@ test('CLI prints a separate provider without editing configuration and exits cle
   child.kill('SIGTERM')
   const [code]=await exited
   if (process.platform!=='win32') assert.equal(code,0)
+})
+
+test('disable bypasses committed folds and previews, preserving archives and separate sessions',async t=>{
+  const {send,ctx,home}=await fixture(t)
+  const items=[answer('past'),prompt('now'),...tools(false,'call')]
+  const projected=await send(items)
+  const target=projected[3].output.match(/ingress:[a-f0-9]{32}/)[0]
+  ctx('replace',{start_id:ctx('map').groups[0].id,text:'folded'})
+  const folded=await send(items)
+  const snapshot=state(home,'alpha').proxy.snapshot
+  assert.match(folded[0].content,/folded/)
+  ctx('disable')
+  assert.equal(vault(home,'alpha').has(snapshot),false)
+  const disabled=state(home,'alpha')
+  assert.deepEqual(await send(items),items)
+  assert.deepEqual(state(home,'alpha'),disabled)
+  assert.equal(ctx('stats').mode,'disabled')
+  assert.deepEqual(ctx('map').groups,[])
+  assert.throws(()=>ctx('replace',{text:'skip'}),/disabled/)
+  assert.match(ctx('read',{target}).lines[0].text,/evidence/)
+  assert.match((await send(items,{id:'beta'}))[3].output,/shadow:ingress/)
+  ctx('enable')
+  assert.deepEqual(await send(items),folded)
+  assert.equal(ctx('stats').archivedOutputs,1)
+})
+
+test('successful shell reads survive the proxy without a second offload',async t=>{
+  const {send,ctx}=await fixture(t)
+  const shell=(id,cmd,output)=>[
+    {type:'function_call',name:'exec_command',call_id:id,arguments:JSON.stringify({cmd})},
+    {type:'function_call_output',call_id:id,output}
+  ]
+  const body='evidence\n'.repeat(1050)
+  const output='Process exited with code 0\nOutput:\n'+body
+  const kept=[prompt('inspect'),...shell('a','cat data.json',output),
+    ...shell('b','nl -ba src/a.js',{exit_code:0,stdout:body}),
+    ...shell('c','cat missing',{exit_code:1,stderr:body})]
+  const wire=await send([...kept,...shell('d','npm test',output)])
+  assert.deepEqual(wire.slice(0,kept.length),kept)
+  assert.match(wire.at(-1).output,/shadow:ingress/)
+  assert.equal(ctx('stats').archivedOutputs,1)
+  const huge=[...kept,...shell('e','cat large.json',output.repeat(3))]
+  const first=await send(huge)
+  assert.match(first.at(-1).output,/shadow:ingress/)
+  assert.deepEqual(await send(huge),first)
 })

@@ -23,7 +23,7 @@ test('no auto-approval of shell expressions, interactive, tiny or daemon command
 })
 test('bypassPermissions wraps general foreground work and distinguishes redirections from jobs',posix,t=>{
   const home=temp(t)
-  fs.writeFileSync(join(home,'small file'),'x'.repeat(2600))
+  fs.writeFileSync(join(home,'small file'),'x'.repeat(6200))
   for (const cmd of ['python3 script.py','python script.py','for i in 1 2; do cat f; done','pytest',
     'node -e "console.log(123)"','npm test','cargo build','go test ./...','curl "https://example.org/?x=1&y=2"',
     'cmd 2>&1','cmd >&2','cmd &>file','cmd &>>file','cmd <&0','cmd && cmd','cmd \\&',"cmd 'a&b'",
@@ -100,7 +100,7 @@ test('foreground exit bounds inherited pipes and archives the complete long line
   const v=vault(home,'one'),[{target}]=v.list()
   assert.equal(v.get(target).body.toString(),'0'.repeat(7000)+'\n')
   assert.ok(p.stdout.includes('Recall omitted lines via live_compact_context: {"action":"read","target":"'+
-    target+'#L30-L80"} or {"action":"find","target":"'+target+'","query":"..."}'))
+    target+'#L30-L150"} or {"action":"find","target":"'+target+'","query":"..."}'))
 })
 test('pipe timeout starts after exit and preserves failed foreground status',posix,t=>{
   const home=temp(t)
@@ -110,7 +110,7 @@ test('pipe timeout starts after exit and preserves failed foreground status',pos
   assert.equal(p.status,19)
   assert.equal(p.stderr,'late')
 })
-test('MCP delivered JSON retained, no unsupported rewrite or false savings, notices cool down',t=>{
+test('MCP delivered JSON retained without false savings or unmeasured notices',t=>{
   const home=temp(t)
   const req={session_id:'one',hook_event_name:'PostToolUse',tool_name:'mcp__other__log',
     tool_response:{content:[{type:'text',text:'x'.repeat(70000)}]}}
@@ -190,7 +190,7 @@ test('stdio MCP discovery, scoped read, ranges, find, regex, checkpoint, fold an
   assert.equal(get(3).hits[0].line,2)
   for (const i of [4,5]) assert.ok(JSON.stringify(get(6)).includes(get(i).target))
   assert.equal(get(7).checkpoints,2)
-  assert.equal(get(7).recallHits,3)
+  assert.equal(get(7).recallHits,2)
   for (const i of [8,9]) assert.equal(results[i].isError,true)
   assert.equal(get(10).lines[0].text,'Needle-82')
 })
@@ -225,10 +225,10 @@ test('doctor probes macOS apps in order only for missing PATH codex without an o
 })
 test('long lines resume at column and target validation fails closed',t=>{
   const home=temp(t),key=targetId('compact')
-  vault(home,'x').put(key,'a'.repeat(15000))
+  vault(home,'x').put(key,'a'.repeat(27000))
   const read=extra=>context(home,'x',{action:'read',target:key,...extra})
-  assert.equal(read().nextColumn,12000)
-  assert.equal(read({column:12000}).lines[0].text.length,3000)
+  assert.equal(read().nextColumn,24000)
+  assert.equal(read({column:24000}).lines[0].text.length,3000)
   assert.throws(()=>read({target:'fold:../bad'}))
   assert.throws(()=>read({query:'/[a-/'}))
   assert.throws(()=>read({target:key+'#L9-L2'}))
@@ -255,14 +255,42 @@ test('mismatched compact completion cannot surface an older snapshot',t=>{
   assert.deepEqual(hook('SessionStart','new'),{})
   assert.equal(state(home,id).pending,undefined)
 })
-test('notice for completed work follows accumulated rent and cooldown',t=>{
+test('append-only notices require measured pressure and reset only after PostCompact',t=>{
   const home=temp(t)
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
   const hook=(hook_event_name,extra={})=>handle(home,{session_id:'s',hook_event_name,...extra})
   assert.deepEqual(hook('PostToolUse',{tool_name:'Bash',tool_response:'a'.repeat(90000)}),{})
   hook('UserPromptSubmit',{prompt:'next'})
-  const request=()=>hook('PostModelRequest',{token_usage:{input_tokens:23000,output_tokens:1}})
-  const notices = Array.from({length:12},request).filter(r=>r.hookSpecificOutput)
-  assert.equal(notices.length,1)
-  assert.match(notices[0].hookSpecificOutput.additionalContext,/live_compact_notice/)
+  const request=(input_tokens,model_context_window=1000000)=>hook('PostModelRequest',
+    {model_context_window,token_usage:{input_tokens,output_tokens:1}})
+  for (let i=0;i<30;i++) {
+    now+=121000
+    assert.deepEqual(request(23000),{})
+  }
+  assert.deepEqual(request(719999),{})
+  assert.match(request(720000).hookSpecificOutput.additionalContext,/live_compact_notice>.*checkpoint/)
+  hook('UserPromptSubmit',{prompt:'more'})
+  for (let i=0;i<30;i++) {
+    now+=121000
+    assert.deepEqual(request(990000),{})
+  }
   assert.equal(state(home,'s').notices,1)
+  hook('PostCompact')
+  assert.deepEqual(hook('PostToolUse',{tool_name:'Bash',tool_response:'a'.repeat(90000)}),{})
+  assert.match(request(900000).hookSpecificOutput.additionalContext,/live_compact_notice/)
+  assert.equal(state(home,'s').notices,2)
+})
+test('braking margin alone can trigger an early checkpoint on a smaller window',t=>{
+  const home=temp(t)
+  const request=input_tokens=>handle(home,{session_id:'s',hook_event_name:'PreToolUse',
+    model_context_window:60000,token_usage:{input_tokens}})
+  assert.deepEqual(request(38999),{})
+  assert.equal(state(home,'s').brakingMargin,12000)
+  assert.match(request(39000).hookSpecificOutput.additionalContext,/live_compact_notice/)
+})
+test('skill discovery is scoped to actual archive markers or explicit questions',()=>{
+  const description=fs.readFileSync('plugins/live-compact/skills/live-compact/SKILL.md','utf8')
+    .split('\n').find(line=>line.startsWith('description:'))
+  assert.match(description,/only when.*\[shadow:\.\.\.\].*<penro_directory>.*explicitly asks about Live Compact/)
 })

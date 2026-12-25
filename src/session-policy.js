@@ -1,13 +1,23 @@
 import { PolicyController, POLICY_PRIORS, resolvePreset, resolvePriceRates, resolveDefaultLambda,
   resolvePricingCliff, resolveCacheWriteMultiplier, computeBashIngressThreshold,
-  shouldOffloadMeasuredIngress } from './penro-policy.js'
+  measuredPreviewFloorBase, shouldOffloadMeasuredIngress } from './penro-policy.js'
 import { digest } from './shadow.js'
 import { readTargets, shellInputs } from './penro-read-targets.js'
+
+export const usableWindow = s => s.window || 128000
+export function proxyActive(s) {
+  if (!s.proxy?.pid) return false
+  try { process.kill(s.proxy.pid,0); return true } catch { return false }
+}
+function prefixProtected(s) {
+  return !proxyActive(s) || s.proxy.guard==='on' ||
+    (s.proxy.guard!=='off' && s.proxy.protectedPrefix===true)
+}
 
 // Persist only data. Restore the controller and estimator prototypes on each hook.
 export function policy(s) {
   const cfg = {
-    preset:resolvePreset(s.preset), usableWindow:s.window || 128000,
+    preset:resolvePreset(s.preset), usableWindow:usableWindow(s),
     lambda:resolveDefaultLambda(s.model), rates:resolvePriceRates(s.model),
     cliff:resolvePricingCliff(s.model), cacheWriteMultiplier:resolveCacheWriteMultiplier(s.model)
   }
@@ -21,15 +31,26 @@ export function policy(s) {
   s.policy = p
   return p
 }
-export function ingressPolicy(s, failed = false) {
+export function ingressPolicy(s, failed = false, {pureRead=false,protectedPrefix=prefixProtected(s)}={}) {
   const p = policy(s)
-  const args = [p.cfg.rates,p.cfg.cacheWriteMultiplier,s.latest || 0,p.getCarrySteps()]
+  const latest = s.latest || 0
+  const args = [p.cfg.rates,p.cfg.cacheWriteMultiplier,latest,p.getCarrySteps()]
   const q = p.getOffloadPrior()
   const base = computeBashIngressThreshold(...args,POLICY_PRIORS.DEFAULT_PREVIEW_TOKENS,q)
+  const keepRead = !failed && pureRead && latest < p.cfg.usableWindow * 0.65
+  const floor = failed ? POLICY_PRIORS.ERROR_INGRESS_FLOOR_TOKENS : keepRead ? 12*1024/4 : 0
+  const pressure = p.settings.preset==='latest' && protectedPrefix
+    ? p.cfg.usableWindow - Math.max(s.brakingMargin || 0,16000) - latest : Infinity
+  // The runner tests bytes > threshold*4 before it has a measured preview.
+  // Include a result landing exactly on the host's braking line.
+  const early = Math.max(2*POLICY_PRIORS.DEFAULT_PREVIEW_TOKENS,pressure-1)
   return {
-    threshold:Math.max(base,failed ? POLICY_PRIORS.ERROR_INGRESS_FLOOR_TOKENS : 0),
-    worth:(total,preview,body) => shouldOffloadMeasuredIngress(...args,total,preview,q,
-      POLICY_PRIORS.DEFAULT_READ_HARD_CAP,body)
+    threshold:Math.max(floor,Math.min(base,early)),
+    worth(total,preview,body) {
+      if (total<=floor) return false
+      if (total>=pressure) return total>=2*measuredPreviewFloorBase(preview,body)
+      return shouldOffloadMeasuredIngress(...args,total,preview,q,POLICY_PRIORS.DEFAULT_READ_HARD_CAP,body)
+    }
   }
 }
 export function register(s,target) {
@@ -50,8 +71,18 @@ function expire(s,p,all) {
   })
 }
 export function feedback(s,targets) {
+  if (!targets.length) return
   const p = policy(s)
-  for (const key of new Set(targets)) {
+  // Persist across short-lived hook and MCP processes. Never evict a source
+  // mid-turn, which would let pagination train the estimator a second time.
+  const seen = s.recalled ??= []
+  for (const target of new Set(targets)) {
+    if (seen.length >= 256) break
+    const key = target.replace(/#L\d+(?:-L?\d+)?$/,'')
+    if (key==='fold:index') continue
+    const hash = digest(key)
+    if (seen.includes(hash)) continue
+    seen.push(hash)
     const i = s.trials?.findIndex(t=>t.target === key) ?? -1
     if (i >= 0) {
       const [t] = s.trials.splice(i,1)
@@ -83,12 +114,13 @@ export function observeRead(s,name,args,failed) {
     seen[key] = step
     if (Object.keys(seen).length > 256) delete seen[Object.keys(seen)[0]]
   }
-  feedback(s,targets)
+  if (targets.length) feedback(s,targets)
 }
 export function userTurn(s) {
   const p = policy(s)
   expire(s,p,true)
   p.onUserTurn()
+  s.recalled = []
   s.files = {}
 }
 export function decide(s,nodes) {

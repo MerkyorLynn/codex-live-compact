@@ -120,11 +120,15 @@ export class SessionEstimators {
         return clamp(Math.max(raw, uncertaintyFloor), uncertaintyFloor, POLICY_PRIORS.OFFLOAD_Q_MAX);
     }
     onUserTurn() {
-        this.stageCalls = 0;
         if (this.experimental) {
             if (!this.missedThisTurn) this.tau = this.baseTau + (this.tau - this.baseTau) * POLICY_PRIORS.ARCHIVE_FEEDBACK_DECAY;
             this.decayFeedback();
+        } else if (!this.paper && this.stageCalls > 0 && !this.missedThisTurn) {
+            // Age the miss penalty, preserving the measured compaction count.
+            this.archiveMisses *= POLICY_PRIORS.ARCHIVE_FEEDBACK_DECAY;
+            this.tau = this.baseTau + (this.tau - this.baseTau) * POLICY_PRIORS.ARCHIVE_FEEDBACK_DECAY;
         }
+        this.stageCalls = 0;
         this.missedThisTurn = false;
     }
     decayFeedback() {

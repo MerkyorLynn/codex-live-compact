@@ -6,7 +6,7 @@ import { archiveOutput } from './ingress.js'
 import { rewrite } from './shell-runner.js'
 import { tokens } from './preview.js'
 import { hookUsage, readTelemetry } from './telemetry.js'
-import { decide, userTurn, observeRead } from './session-policy.js'
+import { decide, userTurn, observeRead, usableWindow } from './session-policy.js'
 import { proxyActive } from './projection.js'
 
 function node(s,kind,size) {
@@ -16,11 +16,14 @@ function node(s,kind,size) {
   if (nodes.length>512) nodes.shift()
 }
 function hookNotice(s) {
-  const d = decide(s,s.nodes || [])
-  if (!d.shouldNotify || Date.now()-(s.lastNotice || 0)<120000) return ''
-  s.lastNotice = Date.now()
+  decide(s,s.nodes || [])
+  // Append-only hooks cannot act on the controller's history-edit suggestions.
+  const window = usableWindow(s)
+  if (!s.latest || s.checkpointNotified ||
+      (s.latest < window * 0.72 && s.latest + (s.brakingMargin || 0) < window * 0.85)) return ''
+  s.checkpointNotified = true
   s.notices = (s.notices || 0)+1
-  return '<live_compact_notice>'+d.notice+' At a stable boundary use live_compact_context checkpoint. Preserve constraints, decisions, failures, files and next actions. Use read or find for exact evidence.</live_compact_notice>'
+  return '<live_compact_notice>Context is near native compaction. At a stable boundary use live_compact_context checkpoint. Preserve constraints, decisions, failures, files and next actions. Use read or find for exact evidence.</live_compact_notice>'
 }
 export function handle(home,x) {
   const id = session(x.session_id), event = x.hook_event_name
@@ -28,6 +31,7 @@ export function handle(home,x) {
   let additionalContext = ''
   if (['PostModelRequest','PreToolUse','UserPromptSubmit'].includes(event)) {
     const s = state(home,id,s=>{
+      if (s.disabled) return
       if (proxyActive(s)) {
         // The proxy owns usage. Codex may be the only source of the usable window.
         if (x.transcript_path) {
@@ -49,6 +53,7 @@ export function handle(home,x) {
         additionalContext = hookNotice(s)
       }
     })
+    if (s.disabled) return {}
     if (event==='PreToolUse') {
       const change = rewrite(home,x,s)
       return change || additionalContext ? output({...change,...(additionalContext && {additionalContext})}) : {}
@@ -61,7 +66,7 @@ export function handle(home,x) {
     const raw = mcp ? JSON.stringify(x.tool_response) : x.tool_response
     if (typeof raw !== 'string' || !raw) return {}
     state(home,id,s=>{
-      if (s.frozen || proxyActive(s)) return
+      if (s.disabled || s.frozen || proxyActive(s)) return
       const failed = Boolean(x.tool_response?.isError || x.tool_response?.exit_code || x.exit_code ||
         /(?:exit code |exited with code )[1-9]/i.test(raw))
       observeRead(s,x.tool_name,x.tool_input,failed)
@@ -74,7 +79,8 @@ export function handle(home,x) {
       if (!s.latest) additionalContext += hookNotice(s)
     })
   } else if (event!=='PostModelRequest') {
-    if (state(home,id).frozen) return {}
+    const s = state(home,id)
+    if (s.disabled || s.frozen) return {}
     additionalContext += bridge(home,x) || ''
   }
   return additionalContext ? output({additionalContext}) : {}

@@ -102,12 +102,13 @@ export function state(home, id, change) {
   const base = directory(join(root(home), 'state'))
   const file = join(base, session(id) + '.json')
   return locked(base, () => {
-    const s = fs.existsSync(file) ? JSON.parse(readFile(file, 1024 ** 2)) : {}
+    const before = fs.existsSync(file) ? readFile(file, 1024 ** 2).toString() : undefined
+    const s = before===undefined ? {} : JSON.parse(before)
     if (change) {
       change(s)
       const json = JSON.stringify(s)
       if (Buffer.byteLength(json)>1024**2) throw Error('Session metadata budget exceeded')
-      atomic(file,json)
+      if (json!==before) atomic(file,json)
     }
     return s
   })
@@ -223,7 +224,7 @@ export function stats(home, only) {
   const sessions = ids.map(id => {
     const s = state(home, id)
     const net = (s.raw || 0) - (s.inline || 0)
-    return { session: id, retained: pairs.filter(p => p.id === id && p.json && p.txt).length,
+    return { session: id, disabled:!!s.disabled, retained: pairs.filter(p => p.id === id && p.json && p.txt).length,
       archivedOutputs: s.archived || 0, rawBytes: s.raw || 0, inlineBytes: s.inline || 0,
       savedBytes: net, estimatedTokensSaved: Math.floor(net / 4), compactions: s.compactions || 0,
       checkpoints: s.folds || 0, recallHits: s.hits || 0, notices: s.notices || 0 }

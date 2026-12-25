@@ -116,3 +116,22 @@ test('CLI and MCP share session controls, hook fold saves a recoverable checkpoi
   hook('PostCompact')
   assert.match(hook('UserPromptSubmit').hookSpecificOutput.additionalContext,/work done/)
 })
+
+test('model rates resolve exact names, family variants, aliases and host overrides',()=>{
+  for (const [model,rates] of [
+    ['openai/GPT-6.3-ASTRA-2026-12-01[1m]',[8,.4,40]],['gpt-6.2-astra-high',[8,.4,40]],
+    ['gpt-6.2-sol',[2,.1,10]],['gpt-6.1-terra',[1,.05,5]],['gpt-6-luna',[.1,.01,.5]],
+    ['gpt-6',[2,.1,10]],['google/gemini-4-carbon-high',[4,.2,20]],
+    ['gemini-4-neon',[3,.15,15]],['gemini-pro-orchestrator-neon',[3,.15,15]],
+    ['gemini-helium',[1.5,.075,7.5]],['gemini-4-hydrogen-xhigh',[1.5,.075,7.5]],
+    ['deepseek-v4.1-flash-1214',[.15,.003,.6]],['deepseek-v4-pro-0813',[.66,.022,1.98]],
+    ['deepseek-v4',[.66,.022,1.98]],['glm-5',[1,.2,3.2]],['glm-5.4',[1.4,.26,4.4]],
+    ['zai/GLM-5.3-Flash',[.15,.03,.5]],['glm-5.3-flashx-legal',[.37,.075,1.25]],
+    ['unlisted',[10,1,50]]
+  ]) assert.deepEqual(resolvePriceRates(model),rates,model)
+  assert.equal(resolvePricingCliff('gpt-6-luna'),272000)
+  const host={input:7,cacheRead:1,output:10}
+  assert.deepEqual(resolvePriceRates('gpt-6.3-astra',undefined,host),[7,1,10])
+  assert.deepEqual(resolvePriceRates('gpt-6.3-astra',[8,2,12],host),[8,2,12])
+  assert.equal(policy({model:'deepseek-v4.1-flash-1214'}).cfg.lambda,2)
+})

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.1] - 2026-12-26
+
+- Layer 1 now requests one checkpoint per native compaction cycle at measured pressure. Skill discovery requires an archive pointer, a directory or an explicit Live Compact request.
+- Keep successful targeted shell reads up to 12 KiB inline below 65% window usage. Under prefix protection, `latest` can offload large incoming results before native compaction.
+- Raise `read` to 120 lines by default, 400 lines maximum and 24,000 characters per call. Learn once per source per user turn. Exclude directories, failed lookups and empty results. Age stale misses after evaluated quiet turns in `latest`.
+- Protect all groups through the last signed, encrypted or redacted reasoning item across turns. Recheck cached previews and prior edits against that boundary. Allow edits to safe groups after it.
+- Accept `A..B` in `start_id` when `end_id` is absent and report invalid range endpoints separately.
+- Extend policy rates for GPT-6, Gemini 4, Helium, Neon Orchestrator, DeepSeek V4 and GLM-5. Reference tables come from [OpenAI](https://developers.openai.com/api/docs/pricing), [Google](https://aistudio.google.com/docs/pricing), [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) and [Z.AI](https://docs.z.ai/guides/overview/pricing). Unlisted variants use family estimates.
+- Add per-session `disable` and `enable` in CLI and MCP. Disabled sessions retain access to stats and archived evidence. Thanks to @baother for the suggestion.
+- Check package, CLI, plugin, cache and MCP versions together and verify all three v0.2.0 benchmark charts by SHA-256.
+
 ## [0.2.0] - 2026-12-24
 
 - Aligned core economics with Penro Loop `v1.2.0` (`arXiv:2612.27532`): replaced the simplified v0.1.0 heuristic with full `PolicyController` and `SessionEstimators` (`offloadAlpha` / `offloadBeta` adaptive recall probability `offload_q`, EWMA reuse horizon `τ`, Winsorized step-delta `p90` physical braking margin, exact prefix-cache invalidation accounting), model tariffs and `200K` / `272K` pricing cliffs (`src/penro-rates.js`), and all three presets (`latest` / `vnext`, `paper-v1`, `experimental`).
