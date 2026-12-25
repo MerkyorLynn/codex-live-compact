@@ -112,6 +112,17 @@ Ask Codex to use live_compact_context on a shadow pointer. Replace the example I
 
 Ranges are one-based and inclusive. Offset is zero-based. Page size defaults to 50 lines and caps at 200. Resume clipped lines at nextLine with column set to nextColumn. Queries default to substring search. Use /pattern/i or regex=true for regular expressions. Find searches the current session and parents established from native session metadata.
 
+## v0.2.0 Benchmarks (26 FE+BE Tasks & Paper-Aligned `arXiv:2612.27532`)
+
+`codex-cli 0.179.0` · `gpt-6.3-astra` (ChatGPT OAuth Layer 1):
+
+- **Frontend + Backend (26 tasks · 667 checks · 78 audited runs)**: Passed **662/667 checks (`+2` vs stock; Backend `6/6` · `276/276` 100%)**, reducing total input by **`-29.25%`** (`33.00M → 23.35M`), uncached input by **`-18.74%`** (Backend **`-24.17%`**), peak request input by **`-44.06%`** (`99.6K → 55.7K`), KV cache hit **`97.64%`** (Frontend **`95.49%`, `+1.24 pp`**), with **`-38` fewer requests** and **`26 → 2` checkpoints** vs `v0.1.0`.
+- **Paper-Aligned Benchmark (`arXiv:2612.27532` §4.1)**: On **Multi-step SWE (9 stages)**, improved pass rate **`4/9 → 5/9 (+11.11 pp; equal-task mean +10.00 pp)`**, reduced uncached input **`-15.69%`**, raised KV hit **`98.63% → 99.01% (+0.38 pp)`**, and sped up agent wall time **`-5.72%`** (`3,985.4s → 3,757.3s`). On **LongDS-Bench v1.1 Lite (94 turns)**, session peaks stayed under `65.6K` (only `1` offload fired under OAuth append-only mode): total input `-1.60%`, uncached `-2.57%`, peak `-5.52%`, KV `98.20%` (`70/94` vs `76/94`).
+
+![Codex Live Compact v0.2.0 Frontend + Backend 26-Task Benchmark](docs/benchmark/charts/benchmark-codex-v020-fe-be.png)
+
+![Codex Live Compact v0.2.0 Paper-Aligned SWE + LongDS Benchmark](docs/benchmark/charts/benchmark-codex-v020-paper-swe-longds.png)
+
 ## Historical paired benchmark · v0.1.0
 
 `gpt-6.3-astra` · 26 tasks · 52 runs · 667 checks per arm. One run per task per arm. Live Compact passed **662/667** checks versus **660/667** for stock Codex. Both passed every check on 21/26 tasks.
