@@ -1,13 +1,13 @@
 import fs from 'node:fs'
-import { basename, join, sep } from 'node:path'
-import { readFile, session, state, targetId, vault } from './shadow.js'
+import { basename, join } from 'node:path'
+import { isWithinDir, readFile, realPath, session, state, targetId, vault } from './shadow.js'
 import { diagnostic } from './preview.js'
 import { compacted } from './session-policy.js'
 
 function rollout(home, x) {
-  const dir = join(fs.realpathSync(home), 'sessions')
-  const path = fs.realpathSync(x.transcript_path)
-  if (!fs.lstatSync(dir).isDirectory() || !path.startsWith(dir + sep) ||
+  const dir = join(realPath(home), 'sessions')
+  const path = realPath(x.transcript_path)
+  if (!fs.lstatSync(dir).isDirectory() || !isWithinDir(path, dir) ||
       !basename(path).endsWith('-' + session(x.session_id) + '.jsonl')) throw Error('Foreign rollout')
   const bytes = x.hook_event_name === 'SessionStart' ? readFile(path,1024 ** 2,true) : readFile(path)
   const header = JSON.parse(bytes.subarray(0, bytes.indexOf(10) < 0 ? bytes.length : bytes.indexOf(10)))

@@ -1,9 +1,9 @@
-import { realpathSync, lstatSync } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isAbsolute, resolve } from 'node:path'
 import { archive } from './ingress.js'
-import { session, CAP, state } from './shadow.js'
+import { realPath, samePath, session, CAP, state } from './shadow.js'
 
 import { safeReadOrTest, targetedRead } from './commands.js'
 import { ingressPolicy } from './session-policy.js'
@@ -165,6 +165,6 @@ export async function run(home, id, cmd) {
   else flush()
   process.exitCode = code
 }
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && samePath(realPath(process.argv[1]), fileURLToPath(import.meta.url))) {
   await run(process.argv[2], process.argv[3], process.platform==='win32' ? Buffer.from(process.argv[4],'base64').toString() : process.argv[4])
 }

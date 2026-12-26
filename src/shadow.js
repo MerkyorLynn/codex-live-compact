@@ -5,6 +5,31 @@ import { execFileSync } from 'node:child_process'
 
 export const CAP = 256 * 1024 ** 2
 export const digest = data => createHash('sha256').update(data).digest('hex')
+export const realPath = p => (fs.realpathSync.native ? fs.realpathSync.native(p) : fs.realpathSync(p))
+export function normalizeComparablePath(p, platform = process.platform) {
+  let s = String(p)
+  if (platform === 'win32') {
+    if (/^\\\\\?\\UNC\\/i.test(s)) s = '\\\\' + s.slice(8)
+    else if (/^\\\\\?\\[A-Za-z]:[\\/]/.test(s)) s = s.slice(4)
+    s = s.replaceAll('/', '\\')
+    s = /^[A-Za-z]:\\+$/.test(s) ? s.slice(0, 3) : s.replace(/\\+$/, '')
+    return s.toLowerCase()
+  }
+  return s.length > 1 ? s.replace(/\/+$/, '') : s
+}
+export function isWithinDir(filePath, dirPath, platform = process.platform) {
+  const f = normalizeComparablePath(filePath, platform)
+  const d = normalizeComparablePath(dirPath, platform)
+  if (!f || !d || f.includes('\0') || d.includes('\0')) return false
+  const s = platform === 'win32' ? '\\' : '/'
+  const prefix = d.endsWith(s) ? d : d + s
+  if (!f.startsWith(prefix)) return false
+  const rel = f.slice(prefix.length)
+  return Boolean(rel) && !rel.split(s).some(part => part === '' || part === '.' || part === '..')
+}
+export function samePath(a, b, platform = process.platform) {
+  return normalizeComparablePath(a, platform) === normalizeComparablePath(b, platform)
+}
 const win = process.platform === 'win32'
 const pairName = /^(ingress|compact|fold)-([0-9a-f]{32})\.(txt|json)$/
 const valid = s => typeof s === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(s) &&

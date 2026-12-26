@@ -1,4 +1,4 @@
-# Codex Live Compact v0.2.2
+# Codex Live Compact v0.2.3
 
 <p align="center">
   <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
@@ -7,6 +7,8 @@
 [English](README.en.md) · Penro Loop v1.2.0 · Node.js 20+ · 零第三方运行时依赖
 
 官方 ChatGPT OAuth 登录使用默认的 **Layer 1**。插件通过 Codex CLI 或 Desktop 的原生钩子和 MCP 运行，不启动监听，不改登录与路由。**Layer 2** 只供另行配置的 API Key 提供商选择启用。请勿将订阅会话指向代理。
+
+**v0.2.3 更新** · 修复 Windows Codex Desktop 恢复长会话自动压缩（如 `PreTurn` 场景）时因宿主传入扩展长路径 `\\?\C:\...`（Rust `std::fs::canonicalize` 规范格式）与 `C:\...` 不匹配导致误报 `Foreign rollout` 拒绝归档的问题：在 `bridge.js`、`telemetry.js` 与入口校验中统一规范化 Windows `\\?\` / `\\?\UNC\` 前缀、8.3 短路径及大小写，同时严格守住符号链接、`..` 穿越与设备路径安全红线。Windows 用户升级后请重新执行 `codex-live-compact install`。
 
 **v0.2.2 更新** · 修复 Windows Codex CLI/Desktop 下两项关键兼容性问题：按平台原生路径分隔符计算插件内容摘要（解决 7 个钩子误报 `modified`）并改用 PowerShell 调用运算符 `& '...'` 启动钩子（解决 `UnexpectedToken` 退出码 1）；同时增强 Windows `codex.cmd` 探测、`doctor` 分项报错隔离、抑制 PowerShell `CLIXML` 噪音，并在 `stats` 中暴露最近一次钩子错误（`lastHookError`）。Windows 用户升级后请重新执行 `install`。
 

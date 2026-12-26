@@ -1,4 +1,4 @@
-# Codex Live Compact v0.2.2
+# Codex Live Compact v0.2.3
 
 <p align="center">
   <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
@@ -7,6 +7,8 @@
 [中文](README.md) · Penro Loop v1.2.0 · Node.js 20+ · Zero runtime dependencies
 
 Use **Layer 1** for official ChatGPT OAuth login in Codex CLI or Desktop. The default plugin starts no listener and leaves provider routing alone. **Layer 2** adds an opt-in loopback proxy for a separate API-key provider. Never point a subscription session at it.
+
+**New in v0.2.3** · Fixed a Windows Codex Desktop rollout archiving bug where Rust-canonicalized verbatim extended-length paths (`\\?\C:\...`, e.g., during resumed-session `PreTurn` auto-compaction) failed containment checks against `C:\...` with `Foreign rollout`: normalized Windows `\\?\` / `\\?\UNC\` prefixes, 8.3 short paths (`realpathSync.native`), and drive/path casing across `bridge.js`, `telemetry.js`, and CLI entry checks while strictly blocking `..` traversal, sibling prefixes, symlinks, and `\\.\` device paths. Windows users should re-run `codex-live-compact install` after upgrading.
 
 **New in v0.2.2** · Fixed two Windows Codex CLI/Desktop P0 issues: compute plugin trust fingerprints with platform-native path separators (`\` on Windows, fixing `modified` status across all 7 hooks) and launch Windows hooks via PowerShell `& '...'` call-operator syntax (fixing `UnexpectedToken` exit code 1). Also added `codex.cmd` detection fallback, per-check `doctor` error isolation, PowerShell `CLIXML` suppression, and `lastHookError` telemetry in `stats`. Windows users should re-run `install` after upgrading.
 

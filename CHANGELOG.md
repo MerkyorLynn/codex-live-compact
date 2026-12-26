@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.3] - 2026-12-27
+
+- **Windows verbatim (`\\?\`) rollout path normalization (`src/shadow.js`, `src/bridge.js`, `src/telemetry.js`, `src/index.js`, `src/shell-runner.js`)**: Normalize Windows extended-length verbatim paths (`\\?\C:\...` and `\\?\UNC\...` emitted by Codex Desktop / Rust `std::fs::canonicalize()`), 8.3 short paths (`fs.realpathSync.native`), and case variants before checking rollout directory containment (`isWithinDir`) and CLI entry identity (`samePath`). Eliminates false `Foreign rollout` rejections during `PreCompact`, `SessionStart`, and rollout telemetry reads (including `PreTurn` auto-compaction on resumed sessions) while strictly preserving symlink, `..` traversal, sibling-prefix, foreign-drive, and `\\.\` device-path security boundaries.
+
 ## [0.2.2] - 2026-12-26
 
 - **Windows hook trust fingerprint (`src/bundle.js`)**: Match Codex's platform-native relative path separator (`\` on Windows, `/` on POSIX) when computing `codex-plugin-bundle-v1` `trusted_content_hash`, eliminating the false `modified` status across all 7 hooks on Windows Codex CLI and Desktop.

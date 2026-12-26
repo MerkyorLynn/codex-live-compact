@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { handle } from '../src/index.js'
-import { state, targetId, vault } from '../src/shadow.js'
+import { isWithinDir, normalizeComparablePath, realPath, samePath, state, targetId, vault } from '../src/shadow.js'
+import { readTelemetry } from '../src/telemetry.js'
 import { context } from '../src/context.js'
 import { doctor } from '../src/manager.js'
 import { temp } from '../scripts/helpers.js'
@@ -308,4 +309,40 @@ test('CLI hook runtime failures record sanitized lastHookError in session stats'
   const info=context(home,'wrong',{action:'stats'})
   assert.equal(info.lastHookError.event,'PreCompact')
   assert.match(info.lastHookError.message,/Foreign rollout/i)
+})
+test('Windows extended-length (\\\\?\\) and case-variant rollout paths normalize safely',()=>{
+  const dir='C:\\Work\\Alice\\.codex\\sessions'
+  const verbatim='\\\\?\\C:\\Work\\Alice\\.codex\\sessions\\2026\\12\\26\\rollout-abc.jsonl'
+  const lower='\\\\?\\c:\\work\\alice\\.codex\\sessions\\2026\\12\\26\\rollout-abc.jsonl'
+  assert.equal(normalizeComparablePath(verbatim,'win32'),normalizeComparablePath('C:\\Work\\Alice\\.codex\\sessions\\2026\\12\\26\\rollout-abc.jsonl','win32'))
+  assert.equal(isWithinDir(verbatim,dir,'win32'),true)
+  assert.equal(isWithinDir(lower,dir,'win32'),true)
+  assert.equal(isWithinDir('\\\\?\\UNC\\srv\\share\\.codex\\sessions\\rollout-abc.jsonl','\\\\srv\\share\\.codex\\sessions','win32'),true)
+  assert.equal(samePath('\\\\?\\C:\\Work\\src\\index.js','c:\\work\\src\\index.js','win32'),true)
+  // Security boundaries stay intact: traversal, sibling prefix, foreign drive, and device namespace are still rejected.
+  assert.equal(isWithinDir('\\\\?\\C:\\Work\\Alice\\.codex\\sessions\\..\\other\\rollout-abc.jsonl',dir,'win32'),false)
+  assert.equal(isWithinDir('\\\\?\\C:\\Work\\Alice\\.codex\\sessions-evil\\rollout-abc.jsonl',dir,'win32'),false)
+  assert.equal(isWithinDir('\\\\?\\D:\\Work\\Alice\\.codex\\sessions\\rollout-abc.jsonl',dir,'win32'),false)
+  assert.equal(isWithinDir('\\\\.\\C:\\Work\\Alice\\.codex\\sessions\\rollout-abc.jsonl',dir,'win32'),false)
+})
+test('PreCompact and readTelemetry accept real Windows \\\\?\\ verbatim rollout paths',{skip:process.platform!=='win32'},t=>{
+  const home=temp(t),id='win_verbatim',dir=join(home,'sessions','2026','12','26')
+  fs.mkdirSync(dir,{recursive:true})
+  const rawPath=join(dir,'rollout-2026-12-26-'+id+'.jsonl')
+  const raw=[
+    JSON.stringify({type:'session_meta',payload:{id,model:'gpt-6.3-astra'}}),
+    JSON.stringify({type:'event_msg',payload:{type:'token_count',info:{model_context_window:258400,last_token_usage:{input_tokens:12345,cached_input_tokens:10000,output_tokens:200}}}})
+  ].join('\n')+'\n'
+  fs.writeFileSync(rawPath,raw)
+  const canon=realPath(rawPath)
+  const verbatim=canon.startsWith('\\\\?\\')?canon:'\\\\?\\'+canon
+  assert.deepEqual(handle(home,{hook_event_name:'PreCompact',turn_id:'t1',session_id:id,transcript_path:verbatim}),{})
+  assert.deepEqual(handle(home,{hook_event_name:'PostCompact',turn_id:'t1',session_id:id,transcript_path:verbatim}),{})
+  const info=context(home,id,{action:'stats'})
+  assert.equal(info.compactions,1)
+  assert.equal(info.retained,1)
+  assert.equal(info.lastHookError,undefined)
+  const tel=readTelemetry(home,{session_id:id,transcript_path:verbatim})
+  assert.equal(tel.window,258400)
+  assert.equal(tel.usage.input_tokens,12345)
 })

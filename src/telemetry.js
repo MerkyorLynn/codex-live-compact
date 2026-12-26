@@ -1,6 +1,6 @@
 import fs from 'node:fs'
-import { basename, join, sep } from 'node:path'
-import { regular, session, digest } from './shadow.js'
+import { basename, join } from 'node:path'
+import { isWithinDir, realPath, regular, session, digest } from './shadow.js'
 
 const positive = v => Number.isSafeInteger(v) && v > 0
 const count = v => positive(v) ? v : 0
@@ -27,9 +27,9 @@ export function recordUsage(s,usage,model,window) {
 
 // Never load a full rollout on the hot path. Ignore partial writes and a split first line.
 export function readTelemetry(home,x) {
-  const path = fs.realpathSync(x.transcript_path)
-  const root = join(fs.realpathSync(home),'sessions')
-  if (!fs.lstatSync(root).isDirectory() || !path.startsWith(root+sep) ||
+  const path = realPath(x.transcript_path)
+  const root = join(realPath(home),'sessions')
+  if (!fs.lstatSync(root).isDirectory() || !isWithinDir(path,root) ||
       !basename(path).startsWith('rollout-') || !basename(path).endsWith('-'+session(x.session_id)+'.jsonl'))
     throw Error('Foreign rollout')
   const st = regular(path)

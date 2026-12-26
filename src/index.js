@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { state, session } from './shadow.js'
+import { realPath, samePath, state, session } from './shadow.js'
 import { bridge } from './bridge.js'
 import { archiveOutput } from './ingress.js'
 import { rewrite } from './shell-runner.js'
@@ -85,7 +85,7 @@ export function handle(home,x) {
   }
   return additionalContext ? output({additionalContext}) : {}
 }
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && samePath(realPath(process.argv[1]), fileURLToPath(import.meta.url))) {
   let parsed
   try {
     parsed = JSON.parse(fs.readFileSync(0,'utf8'))
