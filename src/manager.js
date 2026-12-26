@@ -124,10 +124,16 @@ const macBinaries = [
   '/Applications/Codex.app/Contents/Resources/codex'
 ]
 function codexVersion(home, {platform=process.platform, candidates=macBinaries} = {}) {
-  const probe = bin => spawnSync(bin,['--version'],{encoding:'utf8',timeout:5000,env:{...process.env,CODEX_HOME:home}})
+  const opts = {encoding:'utf8',timeout:5000,env:{...process.env,CODEX_HOME:home}}
+  const probe = (bin, args=['--version']) => spawnSync(bin,args,opts)
   const explicit = process.env.CODEX_BIN
   const version = probe(explicit || (platform === 'win32' ? 'codex.exe' : 'codex'))
-  if (explicit || platform !== 'darwin' || version.error?.code !== 'ENOENT') return version
+  if (explicit) return version
+  if (platform === 'win32' && version.error?.code === 'ENOENT') {
+    const cmdShim = probe(process.env.ComSpec || 'cmd.exe', ['/d','/s','/c','codex --version'])
+    if (cmdShim.status === 0) return cmdShim
+  }
+  if (platform !== 'darwin' || version.error?.code !== 'ENOENT') return version
   for (const path of candidates) {
     try {
       if (!fs.statSync(path).isFile()) continue
@@ -144,17 +150,24 @@ export function doctor(dir, discovery) {
   const version = codexVersion(home,discovery)
   const checks = { binary:version.status===0, authPresent:fs.existsSync(join(home,'auth.json')),
     config:false, bundle:false, mcp:false, privateShadow:false }
+  const errors = {}
   try {
     const text = read(join(home,'config.toml'))
     checks.config = text === merge(text,home,b)
+  } catch (err) { errors.config = String(err?.message || err) }
+  try {
     const files = filesFor(home,b)
     checkTree(home,files)
     checks.bundle = [...files].every(([path,data])=>compare(path,data))
-    const dir = join(paths(home).base,'shadow')
-    const st = fs.lstatSync(dir)
+  } catch (err) { errors.bundle = String(err?.message || err) }
+  try {
+    const shadowDir = join(paths(home).base,'shadow')
+    const st = fs.lstatSync(shadowDir)
     checks.privateShadow = st.isDirectory() && (process.platform==='win32'
-      ? spawnSync(join(process.env.SystemRoot || 'C:\\Windows','System32','icacls.exe'),[dir,'/verify']).status===0 : (st.mode & 0o777)===0o700)
-    if (checks.bundle) {
+      ? spawnSync(join(process.env.SystemRoot || 'C:\\Windows','System32','icacls.exe'),[shadowDir,'/verify']).status===0 : (st.mode & 0o777)===0o700)
+  } catch (err) { errors.privateShadow = String(err?.message || err) }
+  if (checks.bundle) {
+    try {
       const messages = [
         {id:0,method:'server/discover',params:{}},
         {id:1,method:'initialize',params:{protocolVersion:'2025-06-18',clientInfo:{name:'doctor',version:'1'},capabilities:{}}},
@@ -166,7 +179,7 @@ export function doctor(dir, discovery) {
       checks.mcp = proc.status===0 && replies[0].id===0 && JSON.stringify(replies[0].result)==='{}' &&
         replies[1].result.serverInfo.name==='live_compact' &&
         replies[2].result.tools.some(t=>t.name==='live_compact_context')
-    }
-  } catch { /* leave missing checks false */ }
-  return {home,version:version.stdout?.trim(),checks,ok:Object.values(checks).every(Boolean)}
+    } catch (err) { errors.mcp = String(err?.message || err) }
+  }
+  return {home,version:version.stdout?.trim(),checks,...(Object.keys(errors).length?{errors}:{}),ok:Object.values(checks).every(Boolean)}
 }

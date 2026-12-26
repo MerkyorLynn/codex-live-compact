@@ -227,7 +227,8 @@ export function stats(home, only) {
     return { session: id, disabled:!!s.disabled, retained: pairs.filter(p => p.id === id && p.json && p.txt).length,
       archivedOutputs: s.archived || 0, rawBytes: s.raw || 0, inlineBytes: s.inline || 0,
       savedBytes: net, estimatedTokensSaved: Math.floor(net / 4), compactions: s.compactions || 0,
-      checkpoints: s.folds || 0, recallHits: s.hits || 0, notices: s.notices || 0 }
+      checkpoints: s.folds || 0, recallHits: s.hits || 0, notices: s.notices || 0,
+      ...(s.lastHookError ? { lastHookError: s.lastHookError } : {}) }
   })
   return { budget: CAP, vaultBytes: bytes, sessions }
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {join} from 'node:path'
 import {temp} from '../scripts/helpers.js'
-import {events,bundle,manifest} from '../src/bundle.js'
+import {events,bundle,manifest,fingerprint} from '../src/bundle.js'
 import {safeReadOrTest,shellCommand,rewrite} from '../src/shell-runner.js'
 import {handle} from '../src/index.js'
 
@@ -28,15 +28,22 @@ test('literal inspection, diagnostic pipelines and test commands keep approval b
 })
 test('Windows hook commands, quote-safe PowerShell execution and ACL-independent bundle generation',t=>{
   const home=join(temp(t),"a b's")
-  const b=bundle(home)
+  const b=bundle(home,{platform:'darwin'})
+  const bw=bundle(home,{platform:'win32'})
   assert.equal(JSON.parse(b.files.get(manifest)).hooks,'./hooks.json')
   const {hooks}=JSON.parse(b.files.get('hooks.json'))
+  const escapedHome=home.replaceAll("'","''")
   for (const event of events) {
     const handler=hooks[event][0].hooks[0]
-    assert.ok(handler.commandWindows.endsWith('"'+home+'"'))
-    assert.ok(handler.commandWindows.includes('index.js"'))
+    assert.match(handler.commandWindows,/^& '/)
+    assert.ok(handler.commandWindows.endsWith("'"+escapedHome+"'"))
+    assert.ok(handler.commandWindows.includes("index.js'"))
     assert.match(handler.command,/'\\''/)
   }
+  assert.equal(bw.content,fingerprint(bw.files,'\\'))
+  assert.equal(b.content,fingerprint(b.files,'/'))
+  assert.notEqual(bw.content,b.content)
+  assert.notDeepEqual(bw.hashes,b.hashes)
   const raw='cat C:\\data\\file'
   const wrapped=rewrite(home,{session_id:'one',tool_name:'Bash',tool_input:{command:raw}}, {},true)
   assert.match(wrapped.updatedInput.command,/^& '/)
@@ -44,7 +51,9 @@ test('Windows hook commands, quote-safe PowerShell execution and ACL-independent
   assert.equal(safeReadOrTest('cat \\\\share\\path',undefined,true),undefined)
   const [exe,args]=shellCommand('Write-Output "ok"',true)
   assert.equal(exe,'powershell.exe')
-  assert.match(Buffer.from(args.at(-1),'base64').toString('utf16le'),/Write-Output "ok"/)
+  const decoded=Buffer.from(args.at(-1),'base64').toString('utf16le')
+  assert.match(decoded,/^\$ProgressPreference = 'SilentlyContinue'\n/)
+  assert.match(decoded,/Write-Output "ok"/)
   if (process.platform==='win32') {
     const run=spawnSync(exe,args,{encoding:'utf8'})
     assert.equal(run.status,0)

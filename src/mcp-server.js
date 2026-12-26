@@ -26,7 +26,7 @@ const tool = {
 }
 function dispatch(method,params) {
   switch(method) {
-    case 'initialize': return {protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'live_compact',version:'0.2.1'}}
+    case 'initialize': return {protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'live_compact',version:'0.2.2'}}
     case 'server/discover':
     case 'ping': return {}
     // Full app-server inventory also probes resources on tools-only servers.

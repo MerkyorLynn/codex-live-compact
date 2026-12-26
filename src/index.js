@@ -86,6 +86,22 @@ export function handle(home,x) {
   return additionalContext ? output({additionalContext}) : {}
 }
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { console.log(JSON.stringify(handle(process.argv[2], JSON.parse(fs.readFileSync(0,'utf8'))))) }
-  catch { console.log(JSON.stringify({systemMessage:'Live Compact could not process this event. No replacement was made.'})) }
+  let parsed
+  try {
+    parsed = JSON.parse(fs.readFileSync(0,'utf8'))
+    console.log(JSON.stringify(handle(process.argv[2], parsed)))
+  } catch (err) {
+    if (parsed?.session_id && process.argv[2]) {
+      try {
+        state(process.argv[2], session(parsed.session_id), s => {
+          s.lastHookError = {
+            event: String(parsed.hook_event_name || 'unknown').slice(0, 64),
+            message: String(err?.message || err).slice(0, 160),
+            at: Date.now()
+          }
+        })
+      } catch { /* best-effort diagnostic only */ }
+    }
+    console.log(JSON.stringify({systemMessage:'Live Compact could not process this event. No replacement was made.'}))
+  }
 }

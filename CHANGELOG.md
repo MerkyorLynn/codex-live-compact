@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.2] - 2026-12-26
+
+- **Windows hook trust fingerprint (`src/bundle.js`)**: Match Codex's platform-native relative path separator (`\` on Windows, `/` on POSIX) when computing `codex-plugin-bundle-v1` `trusted_content_hash`, eliminating the false `modified` status across all 7 hooks on Windows Codex CLI and Desktop.
+- **Windows PowerShell hook launch command (`src/bundle.js`)**: Generate `commandWindows` with PowerShell's call operator and single-quoted literal arguments (`& 'node' 'index.js' 'home'`) instead of bare double-quoted paths, fixing PowerShell `UnexpectedToken` (exit code 1) failures on Windows.
+- **Windows `doctor` and PowerShell diagnostics (`src/manager.js`, `src/shell-runner.js`)**: Add `cmd.exe /d /s /c codex --version` fallback for npm-installed `codex.cmd` shims, isolate `config` / `bundle` / `privateShadow` / `mcp` checks in `doctor()` with per-check `errors` reporting instead of aborting early, and set `$ProgressPreference = 'SilentlyContinue'` in encoded PowerShell commands to suppress `#< CLIXML` stderr noise.
+- **Hook error visibility (`src/index.js`, `src/shadow.js`)**: Record the latest sanitized hook runtime failure (`lastHookError`) in session state and expose it in `stats` so failed hook invocations are inspectable instead of silent.
+- Thanks to @kivo27mako08 (#2) and community Windows testers for detailed reproduction reports.
+
 ## [0.2.1] - 2026-12-26
 
 - Layer 1 now requests one checkpoint per native compaction cycle at measured pressure. Skill discovery requires an archive pointer, a directory or an explicit Live Compact request.

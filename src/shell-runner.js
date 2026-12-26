@@ -106,7 +106,7 @@ export function rewrite(home,x,s=state(home,x.session_id),win=process.platform==
 
 export function shellCommand(cmd,win=process.platform==='win32') {
   if (!win) return [isAbsolute(process.env.SHELL || '') ? process.env.SHELL : '/bin/sh',['-c',cmd]]
-  const script = cmd+"\n$success = $?\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }; if (!$success) { exit 1 }"
+  const script = "$ProgressPreference = 'SilentlyContinue'\n"+cmd+"\n$success = $?\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }; if (!$success) { exit 1 }"
   return ['powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')]]
 }
 

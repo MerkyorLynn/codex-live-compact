@@ -1,4 +1,4 @@
-# Codex Live Compact v0.2.1
+# Codex Live Compact v0.2.2
 
 <p align="center">
   <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
@@ -8,7 +8,7 @@
 
 官方 ChatGPT OAuth 登录使用默认的 **Layer 1**。插件通过 Codex CLI 或 Desktop 的原生钩子和 MCP 运行，不启动监听，不改登录与路由。**Layer 2** 只供另行配置的 API Key 提供商选择启用。请勿将订阅会话指向代理。
 
-**v0.2.1 更新** · Layer 1 每个原生压缩周期最多提醒一次。当实测上下文低于可用窗口的 65% 时，成功的定向只读命令会保留不超过 12 KiB 的完整输出。代理保护带签名的历史前缀，仍可折叠其后的安全分组。用 `disable --session ID` 可在单个会话中停用两层功能。
+**v0.2.2 更新** · 修复 Windows Codex CLI/Desktop 下两项关键兼容性问题：按平台原生路径分隔符计算插件内容摘要（解决 7 个钩子误报 `modified`）并改用 PowerShell 调用运算符 `& '...'` 启动钩子（解决 `UnexpectedToken` 退出码 1）；同时增强 Windows `codex.cmd` 探测、`doctor` 分项报错隔离、抑制 PowerShell `CLIXML` 噪音，并在 `stats` 中暴露最近一次钩子错误（`lastHookError`）。Windows 用户升级后请重新执行 `install`。
 
 ## v0.2.1 实测基准（GPT-6.3-Astra xhigh 同窗对局 · 前后端 26 题 + 论文对齐 206 轮）
 

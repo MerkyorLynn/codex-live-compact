@@ -1,12 +1,12 @@
 import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { digest, readFile } from './shadow.js'
 
 const source = fileURLToPath(new URL('../', import.meta.url))
 export const name = 'live-compact', pluginId = name+'@'+name
-export const version = '0.2.1'
+export const version = '0.2.2'
 export const events = ['SessionStart','UserPromptSubmit','PreToolUse','PostToolUse','PostModelRequest','PreCompact','PostCompact']
 export const paths = home => {
   const base = join(home,name)
@@ -18,16 +18,17 @@ export const marketFile = '.agents/plugins/marketplace.json'
 export const manifest = '.codex-plugin/plugin.json'
 export const marketData = () => readFile(join(source,marketFile))
 const quote = s => "'" + s.replaceAll("'", "'\\''") + "'"
+const quotePs = s => "'" + s.replaceAll("'", "''") + "'"
 
 function u64(n) {
   const bytes = Buffer.alloc(8)
   bytes.writeBigUInt64LE(BigInt(n))
   return bytes
 }
-export function fingerprint(files) {
+export function fingerprint(files, pathSep = sep) {
   const hash = createHash('sha256').update('codex-plugin-bundle-v1')
   function walk(rel) {
-    const path = Buffer.from(rel)
+    const path = Buffer.from(pathSep === '/' ? rel : rel.replaceAll('/', pathSep))
     hash.update(u64(path.length)).update(path)
     if (files.has(rel)) {
       const data = files.get(rel)
@@ -42,7 +43,7 @@ export function fingerprint(files) {
   walk('')
   return 'sha256:'+hash.digest('hex')
 }
-export function bundle(home) {
+export function bundle(home, { platform = process.platform, pathSep = platform === 'win32' ? '\\' : '/' } = {}) {
   const {cache} = paths(home)
   const files = new Map()
   for (const key of [manifest,'.mcp.json','skills/live-compact/SKILL.md','assets/logo.svg','assets/composer-icon.svg'])
@@ -60,7 +61,7 @@ export function bundle(home) {
   files.set('.mcp.json',Buffer.from(json(mcp)))
   const argv = [process.execPath,join(cache,'src','index.js'),home]
   const command = argv.map(quote).join(' ')
-  const commandWindows = argv.map(a=>'"'+a.replaceAll('"','""')+'"').join(' ')
+  const commandWindows = '& ' + argv.map(quotePs).join(' ')
   const plugin = JSON.parse(files.get(manifest))
   const hooks = {}
   const hashes = {}
@@ -70,11 +71,11 @@ export function bundle(home) {
     hooks[event] = [{hooks:[handler]}]
     const key = pluginId+':hooks.json:'+name+':0:0'
     // Codex hashes the resolved handler, while the content hash covers both commands.
-    const resolved = {async:false,command:process.platform==='win32'?commandWindows:command,timeout:30,type:'command'}
+    const resolved = {async:false,command:platform==='win32'?commandWindows:command,timeout:30,type:'command'}
     hashes[key] = 'sha256:'+digest(JSON.stringify({event_name:name,hooks:[resolved]}))
   }
   files.set('hooks.json',Buffer.from(json({hooks})))
   plugin.hooks = './hooks.json'
   files.set(manifest,Buffer.from(json(plugin)))
-  return {files,hashes,content:fingerprint(files),server}
+  return {files,hashes,content:fingerprint(files,pathSep),server}
 }

@@ -294,3 +294,18 @@ test('skill discovery is scoped to actual archive markers or explicit questions'
     .split('\n').find(line=>line.startsWith('description:'))
   assert.match(description,/only when.*\[shadow:\.\.\.\].*<penro_directory>.*explicitly asks about Live Compact/)
 })
+test('CLI hook runtime failures record sanitized lastHookError in session stats',t=>{
+  const home=temp(t),dir=join(home,'sessions')
+  fs.mkdirSync(dir)
+  const transcript_path=join(dir,'rollout-s.jsonl')
+  fs.writeFileSync(transcript_path,JSON.stringify({type:'session_meta',payload:{id:'expected'}})+'\n')
+  const p=spawnSync(process.execPath,['src/index.js',home],{
+    encoding:'utf8',
+    input:JSON.stringify({hook_event_name:'PreCompact',session_id:'wrong',transcript_path})
+  })
+  assert.equal(p.status,0,p.stderr)
+  assert.match(JSON.parse(p.stdout).systemMessage,/could not process/i)
+  const info=context(home,'wrong',{action:'stats'})
+  assert.equal(info.lastHookError.event,'PreCompact')
+  assert.match(info.lastHookError.message,/Foreign rollout/i)
+})

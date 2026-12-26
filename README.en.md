@@ -1,4 +1,4 @@
-# Codex Live Compact v0.2.1
+# Codex Live Compact v0.2.2
 
 <p align="center">
   <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
@@ -8,7 +8,7 @@
 
 Use **Layer 1** for official ChatGPT OAuth login in Codex CLI or Desktop. The default plugin starts no listener and leaves provider routing alone. **Layer 2** adds an opt-in loopback proxy for a separate API-key provider. Never point a subscription session at it.
 
-**New in v0.2.1** · Layer 1 gives at most one checkpoint reminder per native compaction cycle. Successful, targeted shell reads up to 12 KiB stay inline below 65% of the usable window. The proxy protects signed history while keeping later groups editable. Use `disable --session ID` to bypass both layers for one session.
+**New in v0.2.2** · Fixed two Windows Codex CLI/Desktop P0 issues: compute plugin trust fingerprints with platform-native path separators (`\` on Windows, fixing `modified` status across all 7 hooks) and launch Windows hooks via PowerShell `& '...'` call-operator syntax (fixing `UnexpectedToken` exit code 1). Also added `codex.cmd` detection fallback, per-check `doctor` error isolation, PowerShell `CLIXML` suppression, and `lastHookError` telemetry in `stats`. Windows users should re-run `install` after upgrading.
 
 ## v0.2.1 Benchmarks (GPT-6.3-Astra xhigh Paired · 26 FE+BE Tasks · Paper-Aligned 206 Turns)
 
