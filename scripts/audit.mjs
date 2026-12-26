@@ -50,12 +50,12 @@ const charts = new Map([
 ].map(([name,hash])=>[join('docs','benchmark','charts','benchmark-codex-gpt63astra-'+name+'.png'),hash]).concat([
   [join('docs','penro-v120-parity-matrix.png'),'af288924abdc5ae45de8b713eaf1cd6b26e1ccf30496e0682861f64b6d055f04'],
   [join('docs','benchmark','charts','benchmark-codex-v020-fe-be.png'),'5f54d030fbaddb8ce51e44f316a4f6bbe5548478e46c9826d3ee78d8ed78a1b0'],
-  [join('docs','benchmark','charts','benchmark-codex-v020-paper-swe-longds.png'),'a8dff1665f3ece7be0f63d794c95b54d6650c110a5f9eaf6f7f48c40fbf06b46']
+  [join('docs','benchmark','charts','benchmark-codex-v020-paper-swe-longds.png'),'a8dff1665f3ece7be0f63d794c95b54d6650c110a5f9eaf6f7f48c40fbf06b46'],
+  [join('docs','benchmark','charts','benchmark-codex-v020-paper-1m.png'),'7dbfc40cb59c577eeb96467166fbf529df64c8e935846170dd8428233963822b']
 ]))
 for (const [path,hash] of [
   ['docs/benchmark/charts/benchmark-codex-v021-fe-be.png','dd25851b731da384b3cd967e22af42168b2283310f60d6ff1f5baafb9538515c'],
-  ['docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png','970877fd83ed08f5d7f8d5911528adfdaf285c3e6ebbef66ed27b67135978470'],
-  ['docs/benchmark/charts/benchmark-codex-v020-paper-1m.png','7dbfc40cb59c577eeb96467166fbf529df64c8e935846170dd8428233963822b']
+  ['docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png','970877fd83ed08f5d7f8d5911528adfdaf285c3e6ebbef66ed27b67135978470']
 ]) {
   charts.set(join(path),hash)
   for (const doc of ['README.md','README.en.md'])

@@ -10,21 +10,18 @@ Use **Layer 1** for official ChatGPT OAuth login in Codex CLI or Desktop. The de
 
 **New in v0.2.1** · Layer 1 gives at most one checkpoint reminder per native compaction cycle. Successful, targeted shell reads up to 12 KiB stay inline below 65% of the usable window. The proxy protects signed history while keeping later groups editable. Use `disable --session ID` to bypass both layers for one session.
 
-## v0.2.1 Benchmarks (GPT-6.3-Astra xhigh Paired · 26 FE+BE Tasks · Paper-Aligned 206 Turns · 1M Suite)
+## v0.2.1 Benchmarks (GPT-6.3-Astra xhigh Paired · 26 FE+BE Tasks · Paper-Aligned 206 Turns)
 
-`codex-cli 0.180.0-alpha.5.1` · `gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` same-window paired runs (plus the `v0.2.0` Table 3 `1M` archive):
+`codex-cli 0.180.0-alpha.5.1` · `gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` same-window paired runs:
 
 - **Frontend + Backend (26 tasks · 667 checks · 52 same-window paired runs)**: Full-pass tasks **`19/26 → 21/26 (+2)`**, rubric checks **`655 → 659/667` (task mean `97.56% → 98.50%, +0.94 pp`**; Backend `6/6 · 276/276` 100%, Frontend `13 → 15/20`), reducing total input **`-18.05%` (`109.38M → 89.63M`)**, **uncached billed input `-47.19%` (`3,294.9K → 1,740.1K`, Backend `-66.60%`)**, peak request input **`-44.14%` (`250.8K → 140.1K`)**, raising KV cache hit on **both** suites (**`96.99% → 98.06%, +1.07 pp`**), eliminating native compactions (**`6 → 0`**), with Frontend wall time virtually tied (`+4.57%`) and `0` backend checkpoints.
 - **Paper-Aligned Benchmark (`arXiv:2612.27532` §4.1 · 206 paired runs)**: Overall score **`76/103 → 82/103 (+5.83 pp)`**, uncached **`-13.99%`**, KV hit **`98.58% → 98.75% (+0.17 pp)`**, wall time **`-2.66%` (`360s` faster than stock)**, and **`0` wasted checkpoints** across all 206 runs:
   - **Multi-step SWE (9 stages)**: Pass rate **`4/9 → 6/9 (+22.22 pp)`** with a **perfect `4/4 (100%)` sweep on `react`** (vs stock `2/4`), uncached **`-12.20%`** (`css` `-23.80%`), KV **`98.63% → 98.82%`**, wall time **`-4.70%`** (`react` `-9.35%`).
   - **LongDS-Bench v1.1 Lite (94 turns · `GLM-5.3 Flash` `temp=0` 188/188 judged)**: Completely reversed the `v0.2.0` light-load dip to **`72/94 → 76/94 (+4.26 pp`**, `netflix 26 → 29/34`, `education 28 → 29/30`), cutting total input **`-17.16%`**, uncached **`-19.87%`**, peak **`-18.89%`**, with **`0` recalls** and **`0` checkpoints**.
-- **Paper `1M` Long-Context Suite (`arXiv:2612.27532` Table 3 · `v0.2.0` archive, `1M / auto_compact 984K`)**: On **React 8-Stage Full Migration (`steps 01–08`)**, continuous mean `98.89%` vs `98.74%` (`3/8` binary tied), `69` offloads (`0` wasted recalls), peak **`-14.00%` (`489.6K → 421.1K`)**, uncached `-4.71%`, KV `99.43% → 99.46%`. On **LongDS 145-Question Continuous Session**, Live scored **`122/145 (84.14%)`** vs Stock **`101/145 (69.66%, +14.48 pp)`** at `99.43%` KV (`archivedOutputs = 0`; spread mainly reflects Stock's early rounding drift from `earthquakes#18`).
 
 ![Codex Live Compact v0.2.1 Frontend + Backend 26-Task Paired Benchmark](docs/benchmark/charts/benchmark-codex-v021-fe-be.png)
 
 ![Codex Live Compact v0.2.1 Paper-Aligned SWE + LongDS Benchmark](docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png)
-
-![Codex Live Compact v0.2.0 Paper 1M Long-Context Benchmark](docs/benchmark/charts/benchmark-codex-v020-paper-1m.png)
 
 | Capability | Layer 1 · native hooks + MCP | Layer 2 · custom provider + proxy |
 | --- | --- | --- |
@@ -140,7 +137,12 @@ Ask Codex to use live_compact_context on a shadow pointer. Replace the example I
 Ranges are one-based and inclusive. Offset is zero-based. `read` returns up to 120 lines by default, with a maximum of 400 lines and 24,000 characters per call. Resume clipped lines at nextLine with column set to nextColumn. Queries default to substring search. Use /pattern/i or regex=true for regular expressions. Find searches the current session and parents established from native session metadata.
 
 <details>
-<summary>Historical paired benchmark archive · v0.1.0 (52 runs & equivalent API/quota cost)</summary>
+<summary>Historical benchmark archive · v0.2.0 (FE+BE / Paper §4.1 / Paper Table 3 1M) & v0.1.0</summary>
+
+### v0.2.0 archive (`codex-cli 0.179.0` · `gpt-6.3-astra`)
+- [v0.2.0 FE+BE 26-task chart](docs/benchmark/charts/benchmark-codex-v020-fe-be.png) · [v0.2.0 Paper SWE + LongDS chart](docs/benchmark/charts/benchmark-codex-v020-paper-swe-longds.png) · [v0.2.0 Paper 1M chart (React-8 + LongDS-145)](docs/benchmark/charts/benchmark-codex-v020-paper-1m.png) (see [v0.2.0 Release notes](https://github.com/MerkyorLynn/codex-live-compact/releases/tag/v0.2.0)).
+
+### v0.1.0 archive (52 runs & equivalent API/quota cost)
 
 `gpt-6.3-astra` · 26 tasks · 52 runs · 667 checks per arm. One run per task per arm. Live Compact passed **662/667** checks versus **660/667** for stock Codex. Both passed every check on 21/26 tasks.
 

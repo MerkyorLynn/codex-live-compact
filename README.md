@@ -10,19 +10,16 @@
 
 **v0.2.1 更新** · Layer 1 每个原生压缩周期最多提醒一次。当实测上下文低于可用窗口的 65% 时，成功的定向只读命令会保留不超过 12 KiB 的完整输出。代理保护带签名的历史前缀，仍可折叠其后的安全分组。用 `disable --session ID` 可在单个会话中停用两层功能。
 
-## v0.2.1 实测基准（GPT-6.3-Astra xhigh 同窗对局 · 前后端 26 题 + 论文对齐 206 轮 + 1M 超长窗口）
+## v0.2.1 实测基准（GPT-6.3-Astra xhigh 同窗对局 · 前后端 26 题 + 论文对齐 206 轮）
 
-`codex-cli 0.180.0-alpha.5.1` · `gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)`。以下前两张图为 **`v0.2.1` 同窗并发配对全量实测**（第三张保留 `v0.2.0` 论文 Table 3 `1M` 超长窗口实测）：
+`codex-cli 0.180.0-alpha.5.1` · `gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` 同窗并发配对全量实测：
 
 - **前后端 26 题（667 项 · 52 场同窗配对）**：满题率 **`19/26 → 21/26（+2 满题）`**、检查项 **`655 → 659/667（均分 97.56% → 98.50%, +0.94 pp）`**（后端双满 `276/276`，前端 `13 → 15/20`）；总输入 **`109.38M → 89.63M（-18.05%，省 1,974 万）`**，**未缓存计费输入 `3,294.9K → 1,740.1K（-47.19%，后端 -66.60%）`**，峰值上下文 **`250.8K → 140.1K（-44.14%）`**，KV 缓存命中率前后端双涨 **`96.99% → 98.06%（+1.07 pp）`**，原生大压缩 **`6 → 0（-100%）`**，前端墙钟仅 `+4.6%` 近乎持平、后端 `0` 冗余检查点。
 - **论文对齐长程基准（`arXiv:2612.27532` §4.1 · 206 轮同窗并跑）**：全集 103 题总分 **`76/103 → 82/103（+5.83 pp）`**、未缓存 **`-13.99%`**、KV **`98.58% → 98.75%（+0.17 pp）`**、总墙钟 **`-2.66%`（反超原版快 360 秒）**、全链路 **`0` 冗余检查点**——其中 **Multi-step SWE（9 阶段）**通关率 **`4/9 → 6/9（+22.22 pp；`react` 4/4 100% 满分碾压原版 2/4）`**、未缓存 **`-12.20%`**（`css` `-23.80%`）、耗时 **`-4.70%`**；**LongDS-Bench v1.1 Lite（94 轮 · `GLM-5.3 Flash` `temp=0` 全判 188/188）**从 `v0.2.0` 的轻载回退彻底逆转为 **`72/94 → 76/94（+4.26 pp；`netflix` 26 → 29/34）`**，总输入 **`-17.16%`**、未缓存 **`-19.87%`**、峰值 **`-18.89%`**、`0` 误回读。
-- **论文 `1M` 超长窗口基准（`arXiv:2612.27532` Table 3 · `v0.2.0` 留档，`1M / auto_compact 984K`）**：**React 8 阶段全量迁移（`01–08` 单会话）**连续测试均分 **`98.89%` vs `98.74%`**（二元 `3/8` 持平），Layer 1 触发 `69` 次大输出卸载（`0` 误回读），峰值压低 **`-14.00%`（`489.6K → 421.1K`）**、未缓存 `-4.71%`、KV `99.43% → 99.46%`；**LongDS 145 题连续单会话**得分 **`101/145 (69.66%) → 122/145 (84.14%, +14.48 pp)`**、KV 稳定 `99.43%`（归档 `0` 次，分差主因 Stock 早期口径漂移级联）。
 
 ![Codex Live Compact v0.2.1 前后端 26 题同窗对局实测](docs/benchmark/charts/benchmark-codex-v021-fe-be.png)
 
 ![Codex Live Compact v0.2.1 论文对齐长程基准实测](docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png)
-
-![Codex Live Compact v0.2.0 论文 1M 超长窗口基准实测](docs/benchmark/charts/benchmark-codex-v020-paper-1m.png)
 
 | 能力 | Layer 1 · 官方登录 Hook + MCP | Layer 2 · 自定义提供商 + 本地代理 |
 | --- | --- | --- |
@@ -137,7 +134,12 @@ node bin/codex-live-compact.js stats --session ID
 行号从 1 开始且包含两端，offset 从 0 开始。`read` 默认返回 120 行，最多 400 行，每次正文上限为 24,000 个字符。长行通过 nextLine 和 nextColumn 续读，下一次指定对应行及 column。query 默认为子串，支持 /表达式/i 或 regex=true。find 搜索当前会话以及能从原生会话元数据确认的父档案。
 
 <details>
-<summary>历史配对基准归档 · v0.1.0（52 场对照与等价成本核算）</summary>
+<summary>历史版本基准归档 · v0.2.0（前后端 / 论文 §4.1 / 论文 Table 3 1M）与 v0.1.0</summary>
+
+### v0.2.0 历史归档（`codex-cli 0.179.0` · `gpt-6.3-astra`）
+- [v0.2.0 前后端 26 题图](docs/benchmark/charts/benchmark-codex-v020-fe-be.png) · [v0.2.0 论文 SWE + LongDS 图](docs/benchmark/charts/benchmark-codex-v020-paper-swe-longds.png) · [v0.2.0 论文 1M 超长窗口图（React-8 + LongDS-145）](docs/benchmark/charts/benchmark-codex-v020-paper-1m.png)（详见 [v0.2.0 Release 说明](https://github.com/MerkyorLynn/codex-live-compact/releases/tag/v0.2.0)）。
+
+### v0.1.0 历史归档（52 场对照与等价成本核算）
 
 `gpt-6.3-astra` · 26 题 · 52 次运行 · 每组 667 项检查。每题每组各跑一次。启用插件后通过 **662/667** 项，原版通过 **660/667** 项。两组均有 21/26 题全过。
 
