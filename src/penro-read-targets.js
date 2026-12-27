@@ -34,8 +34,13 @@ const shells = new Set([
     'zsh',
     'exec',
     'exec_command',
+    'tools.exec_command',
+    'shell_command',
     'run_command'
 ]);
+export function isShellTool(tool) {
+    return typeof tool === 'string' && shells.has(tool.toLowerCase());
+}
 const nonReadCommands = new Set([
     ':',
     'echo',
@@ -321,7 +326,7 @@ export function readTargets(tool, raw, root) {
     ] : [];
     if (nonReadTools.has(tool)) return [];
     const paths = [];
-    if (shells.has(tool)) {
+    if (isShellTool(tool)) {
         const command = args.command ?? args.cmd;
         if (typeof command !== 'string') return [];
         paths.push(...shellInputs(command));

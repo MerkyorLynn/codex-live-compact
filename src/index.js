@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { realPath, samePath, state, session } from './shadow.js'
+import { realPath, samePath, state, session, hookError } from './shadow.js'
 import { bridge } from './bridge.js'
 import { archiveOutput } from './ingress.js'
-import { rewrite } from './shell-runner.js'
+import { evaluateRewrite, rewrite } from './shell-runner.js'
 import { tokens } from './preview.js'
 import { hookUsage, readTelemetry } from './telemetry.js'
 import { decide, userTurn, observeRead, usableWindow } from './session-policy.js'
@@ -25,37 +25,70 @@ function hookNotice(s) {
   s.notices = (s.notices || 0)+1
   return '<live_compact_notice>Context is near native compaction. At a stable boundary use live_compact_context checkpoint. Preserve constraints, decisions, failures, files and next actions. Use read or find for exact evidence.</live_compact_notice>'
 }
-export function handle(home,x) {
+// Even the keys of a tool input can contain private data. Keep only fixed
+// protocol vocabulary and never copy arguments or the replacement command.
+const tools = new Set(['Bash','exec_command','tools.exec_command','shell_command','Read','Write','Edit',
+  'apply_patch','write_stdin','read_file','live_compact_context','mcp__live_compact__live_compact_context'])
+const modes = new Set(['default','acceptEdits','dontAsk','plan','bypassPermissions','auto','never','on-request','on-failure','untrusted'])
+const keys = new Set(['cmd','command','workdir','cwd','tty','run_in_background','background','description',
+  'timeout','timeout_ms','max_output_tokens','yield_time_ms','login','shell','env','sandbox_permissions',
+  'additional_permissions','prefix_rule','justification','path','file_path','action'])
+function preToolDiagnostic(x,{change,reason}) {
+  const input = x.tool_input
+  return {
+    at:Date.now(),toolName:tools.has(x.tool_name) ? x.tool_name : 'other',
+    inputKeys:input && typeof input==='object' ? Object.keys(input).filter(k=>keys.has(k)).slice(0,16) : [],
+    permissionMode:modes.has(x.permission_mode) ? x.permission_mode : null,
+    rewrote:Boolean(change?.updatedInput),permissionDecision:change?.permissionDecision ?? null,reason
+  }
+}
+function updateUsage(home,x,s) {
+  if (s.disabled) return ''
+  if (proxyActive(s)) {
+    // The proxy owns usage. Codex may be the only source of the usable window.
+    if (x.transcript_path) {
+      try {
+        const {window} = readTelemetry(home,x)
+        if (window) s.window = window
+      } catch { /* The active provider can still report its window. */ }
+    }
+    return ''
+  }
+  const fresh = hookUsage(home,x,s)
+  if (s.frozen) return ''
+  if (x.hook_event_name==='UserPromptSubmit') {
+    userTurn(s)
+    node(s,'user',tokens(String(x.prompt || '')))
+  }
+  if (!fresh) return ''
+  if (s.usage.output_tokens) node(s,'work',s.usage.output_tokens)
+  return hookNotice(s)
+}
+export function handle(home,x,win=process.platform==='win32') {
   const id = session(x.session_id), event = x.hook_event_name
   const output = fields => ({hookSpecificOutput:{hookEventName:event,...fields}})
+  if (event==='PreToolUse' && x.review_only===true) {
+    const change = rewrite(home,x,undefined,win)
+    return change ? output(change) : {}
+  }
   let additionalContext = ''
   if (['PostModelRequest','PreToolUse','UserPromptSubmit'].includes(event)) {
+    let change
     const s = state(home,id,s=>{
-      if (s.disabled) return
-      if (proxyActive(s)) {
-        // The proxy owns usage. Codex may be the only source of the usable window.
-        if (x.transcript_path) {
-          try {
-            const {window} = readTelemetry(home,x)
-            if (window) s.window = window
-          } catch { /* The active provider can still report its window. */ }
-        }
-        return
-      }
-      const fresh = hookUsage(home,x,s)
-      if (s.frozen) return
-      if (event==='UserPromptSubmit') {
-        userTurn(s)
-        node(s,'user',tokens(String(x.prompt || '')))
-      }
-      if (fresh) {
-        if (s.usage.output_tokens) node(s,'work',s.usage.output_tokens)
-        additionalContext = hookNotice(s)
+      additionalContext = updateUsage(home,x,s)
+      if (event==='PreToolUse') {
+        const result = evaluateRewrite(home,x,s,win)
+        change = result.change
+        // Some hosts run this hook for the stats tool itself. Snapshot the
+        // decision being inspected until the next non-stats invocation.
+        if (typeof x.tool_name==='string' && x.tool_name.endsWith('live_compact_context') &&
+            x.tool_input?.action==='stats') s.beforeStats ??= s.lastPreToolUse
+        else delete s.beforeStats
+        s.lastPreToolUse = preToolDiagnostic(x,result)
       }
     })
     if (s.disabled) return {}
     if (event==='PreToolUse') {
-      const change = rewrite(home,x,s)
       return change || additionalContext ? output({...change,...(additionalContext && {additionalContext})}) : {}
     }
     if (s.frozen) return {}
@@ -91,14 +124,10 @@ if (process.argv[1] && samePath(realPath(process.argv[1]), fileURLToPath(import.
     parsed = JSON.parse(fs.readFileSync(0,'utf8'))
     console.log(JSON.stringify(handle(process.argv[2], parsed)))
   } catch (err) {
-    if (parsed?.session_id && process.argv[2]) {
+    if (parsed?.session_id && process.argv[2] && parsed.review_only!==true) {
       try {
         state(process.argv[2], session(parsed.session_id), s => {
-          s.lastHookError = {
-            event: String(parsed.hook_event_name || 'unknown').slice(0, 64),
-            message: String(err?.message || err).slice(0, 160),
-            at: Date.now()
-          }
+          s.lastHookError = hookError(parsed.hook_event_name,err?.message)
         })
       } catch { /* best-effort diagnostic only */ }
     }

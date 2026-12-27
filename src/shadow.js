@@ -123,6 +123,22 @@ export function locked(base, fn) {
 export function root(home) {
   return directory(join(resolve(home), 'live-compact'))
 }
+// Recorded hook reviews must not create directories, change ACLs or acquire
+// the writer lock. State files are published by atomic rename.
+export function reviewState(home,id) {
+  const base = join(resolve(home),'live-compact')
+  const dir = join(base,'state')
+  const file = join(dir,session(id)+'.json')
+  try {
+    for (const path of [base,dir]) {
+      if (!fs.lstatSync(path).isDirectory()) throw Error('Unsafe directory')
+    }
+    return JSON.parse(readFile(file,1024**2))
+  } catch (e) {
+    if (e.code==='ENOENT') return {}
+    throw e
+  }
+}
 export function state(home, id, change) {
   const base = directory(join(root(home), 'state'))
   const file = join(base, session(id) + '.json')
@@ -240,6 +256,16 @@ export function vault(home, id, cap = CAP) {
   }
   return { put, get, list, dir, discardSnapshot, has }
 }
+// Never expose filesystem error text, malformed JSON excerpts or untrusted
+// event names, including in diagnostics retained by older installations.
+const hookEvents = new Set(['SessionStart','UserPromptSubmit','PreToolUse','PostToolUse','PostModelRequest','PreCompact','PostCompact'])
+const hookErrors = new Set(['Foreign rollout','Session mismatch','Invalid session','Unsafe directory','Unsafe file',
+  'Over budget','File changed','Oversized header','Vault busy or inaccessible','Session metadata budget exceeded',
+  'Windows SID unavailable','Insufficient reclaimable space','Integrity failure','Duplicate target'])
+export function hookError(event,message,at=Date.now()) {
+  return {event:hookEvents.has(event) ? event : 'unknown',
+    message:hookErrors.has(message) ? message : 'Hook processing failed',at}
+}
 export function stats(home, only) {
   if (only !== undefined) session(only)
   const base = directory(join(root(home), 'shadow'))
@@ -253,7 +279,8 @@ export function stats(home, only) {
       archivedOutputs: s.archived || 0, rawBytes: s.raw || 0, inlineBytes: s.inline || 0,
       savedBytes: net, estimatedTokensSaved: Math.floor(net / 4), compactions: s.compactions || 0,
       checkpoints: s.folds || 0, recallHits: s.hits || 0, notices: s.notices || 0,
-      ...(s.lastHookError ? { lastHookError: s.lastHookError } : {}) }
+      ...(s.lastPreToolUse ? { lastPreToolUse:s.beforeStats ?? s.lastPreToolUse } : {}),
+      ...(s.lastHookError ? { lastHookError:hookError(s.lastHookError.event,s.lastHookError.message,s.lastHookError.at) } : {}) }
   })
   return { budget: CAP, vaultBytes: bytes, sessions }
 }

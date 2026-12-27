@@ -21,7 +21,7 @@ test('MCP discovery documents both range forms, paging and session toggles',t=>{
   const proc=spawnSync(process.execPath,['src/mcp-server.js',home],{input,encoding:'utf8'})
   assert.equal(proc.status,0,proc.stderr)
   const [init,list,...results]=proc.stdout.trim().split('\n').map(line=>JSON.parse(line).result)
-  assert.equal(init.serverInfo.version,'0.2.3')
+  assert.equal(init.serverInfo.version,'0.2.4')
   const schema=list.tools[0].inputSchema.properties
   for (const fields of [schema,schema.changes.items.properties]) {
     for (const name of ['start_id','end_id']) {
@@ -44,14 +44,17 @@ test('CLI and MCP share isolated disable state, skipping every hook and policy f
   assert.deepEqual(run('disable'),{disabled:true})
   assert.equal(run('disable').disabled,true)
   const before=state(home,'one')
-  const x={session_id:'one',tool_name:'Bash',tool_input:{command:'npm test'},token_usage:{input_tokens:127000}}
+  const x={session_id:'one',tool_name:'Bash',tool_input:{command:'npm test'},permission_mode:'bypassPermissions',
+    token_usage:{input_tokens:127000}}
   for (const hook_event_name of events) assert.deepEqual(handle(home,{...x,hook_event_name,
     tool_response:'x'.repeat(14000)}),{},hook_event_name)
   assert.deepEqual(handle(home,{...x,hook_event_name:'PostToolUse',tool_name:'mcp__other',
     tool_response:{content:'x'.repeat(70000)}}),{})
   assert.equal(rewrite(home,x),undefined)
   assert.equal(archive(home,'one',Buffer.alloc(64000,97)),undefined)
-  assert.deepEqual(state(home,'one'),before)
+  const {lastPreToolUse,...after}=state(home,'one')
+  assert.equal(lastPreToolUse.reason,'disabled')
+  assert.deepEqual(after,before)
   assert.ok(handle(home,{...x,session_id:'two',hook_event_name:'PreToolUse'}).hookSpecificOutput.updatedInput)
   assert.equal(run('stats').disabled,true)
   const sessions=JSON.parse(cli(home,'stats').stdout).sessions

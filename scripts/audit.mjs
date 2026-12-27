@@ -55,7 +55,8 @@ const charts = new Map([
 ]))
 for (const [path,hash] of [
   ['docs/benchmark/charts/benchmark-codex-v021-fe-be.png','dd25851b731da384b3cd967e22af42168b2283310f60d6ff1f5baafb9538515c'],
-  ['docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png','970877fd83ed08f5d7f8d5911528adfdaf285c3e6ebbef66ed27b67135978470']
+  ['docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png','970877fd83ed08f5d7f8d5911528adfdaf285c3e6ebbef66ed27b67135978470'],
+  ['docs/benchmark/charts/benchmark-codex-v022-paper-275k.png','e94fd745bf795f6c84ae52cb7017526aacd6d07222df11c5acfd13319257462a']
 ]) {
   charts.set(join(path),hash)
   for (const doc of ['README.md','README.en.md'])

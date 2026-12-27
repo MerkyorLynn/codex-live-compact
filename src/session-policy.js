@@ -2,7 +2,7 @@ import { PolicyController, POLICY_PRIORS, resolvePreset, resolvePriceRates, reso
   resolvePricingCliff, resolveCacheWriteMultiplier, computeBashIngressThreshold,
   measuredPreviewFloorBase, shouldOffloadMeasuredIngress } from './penro-policy.js'
 import { digest } from './shadow.js'
-import { readTargets, shellInputs } from './penro-read-targets.js'
+import { readTargets, shellInputs, isShellTool } from './penro-read-targets.js'
 
 export const usableWindow = s => s.window || 128000
 export function proxyActive(s) {
@@ -99,7 +99,7 @@ export function observeRead(s,name,args,failed) {
   const targets = readTargets(tool,raw)
   let input
   try { input = JSON.parse(raw) } catch { return }
-  const shell = /^(bash|sh|shell|zsh|exec|exec_command|run_command)$/.test(tool)
+  const shell = isShellTool(tool)
   const command = input?.command ?? input?.cmd
   const paths = shell && typeof command === 'string' ? shellInputs(command)
     : /^(read|read_file|view|grep|rg|search)$/.test(tool) ? [input?.path,input?.file_path] : []

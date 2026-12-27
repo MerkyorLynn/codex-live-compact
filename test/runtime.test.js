@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { handle } from '../src/index.js'
+import { evaluateRewrite } from '../src/shell-runner.js'
 import { isWithinDir, normalizeComparablePath, realPath, samePath, state, targetId, vault } from '../src/shadow.js'
 import { readTelemetry } from '../src/telemetry.js'
 import { context } from '../src/context.js'
@@ -13,6 +15,116 @@ import { temp } from '../scripts/helpers.js'
 const posix = {skip:process.platform==='win32'}
 const pre = command=>({hook_event_name:'PreToolUse',session_id:'one',tool_name:'Bash',tool_input:{command}})
 const bypass = command=>({...pre(command),permission_mode:'bypassPermissions'})
+test('raw shell tools preserve the command key and execution options, Bash emits command only',t=>{
+  const home=temp(t), cwd=join(home,'nested')
+  fs.mkdirSync(cwd)
+  fs.writeFileSync(join(cwd,'probe'),'x'.repeat(65536))
+  for (const tool_name of ['exec_command','tools.exec_command','shell_command']) {
+    for (const key of ['cmd','command']) {
+      const tool_input={[key]:'cat probe',workdir:cwd,yield_time_ms:500,max_output_tokens:2000}
+      const x={...pre(''),cwd:home,tool_name,tool_input,permission_mode:'acceptEdits'}
+      for (const win of [true,false]) {
+        const out=handle(home,x,win).hookSpecificOutput
+        assert.equal(out?.permissionDecision,'allow')
+        assert.match(out.updatedInput[key],/shell-runner\.js/)
+        assert.deepEqual(out.updatedInput,{...tool_input,[key]:out.updatedInput[key]})
+        assert.equal(tool_input[key],'cat probe')
+      }
+      for (const extra of [{workdir:home},{tty:true},{run_in_background:true},{sandbox_permissions:'require_escalated'},
+        {shell:'custom'},{env:{}},{cmd:'cat probe',command:'git status'}])
+        assert.deepEqual(handle(home,{...x,tool_input:{...tool_input,...extra}}),{})
+    }
+  }
+  const x={...pre(''),cwd,tool_input:{command:'cat probe',description:'read locally'}}
+  assert.deepEqual(Object.keys(handle(home,x).hookSpecificOutput.updatedInput),['command'])
+  assert.deepEqual(handle(home,{...x,tool_input:{cmd:'cat probe'}}),{})
+})
+test('remote shell targets skip local size probes and rewrites in every permission path',t=>{
+  const home=temp(t), file='private-probe.txt', path=join(home,file)
+  fs.writeFileSync(path,'x'.repeat(65536))
+  // Keep the runner's named ESM import in sync with the spy and its cleanup.
+  const stat=t.mock.method(fs,'lstatSync')
+  syncBuiltinESMExports()
+  t.after(()=>{ stat.mock.restore(); syncBuiltinESMExports() })
+  const probed=()=>stat.mock.calls.some(call=>call.arguments[0]===path)
+  const local={...pre('cat '+file),cwd:home,tool_target_is_remote:false}
+  assert.equal(evaluateRewrite(home,local,{},false).reason,'rewritten')
+  assert.ok(probed())
+
+  for (const win of [false,true]) for (const permission_mode of ['default','acceptEdits','bypassPermissions']) {
+    for (const tool_name of ['Bash','exec_command','tools.exec_command','shell_command']) {
+      for (const key of tool_name==='Bash'?['command']:['cmd','command']) {
+        const x={...local,tool_target_is_remote:true,tool_name,permission_mode,
+          tool_input:{[key]:'cat '+file,description:'private-value'}}
+        stat.mock.resetCalls()
+        const result=evaluateRewrite(home,x,{},win)
+        assert.equal(stat.mock.callCount(),0)
+        assert.deepEqual(result,{reason:'not-eligible-for-rewrite'})
+        assert.deepEqual(handle(home,x,win),{})
+        assert.equal(probed(),false)
+        const last=context(home,x.session_id,{action:'stats'}).lastPreToolUse
+        assert.deepEqual(last,{at:last.at,toolName:tool_name,inputKeys:[key,'description'],
+          permissionMode:permission_mode,rewrote:false,permissionDecision:null,reason:'not-eligible-for-rewrite'})
+      }
+    }
+    if (permission_mode==='bypassPermissions')
+      assert.deepEqual(handle(home,{...bypass('git status'),tool_target_is_remote:true},win),{})
+  }
+})
+test('stats expose a single sanitized PreToolUse decision and preserve the last hook error',t=>{
+  const home=temp(t), session_id='private-session', file='private-probe.txt'
+  fs.writeFileSync(join(home,file),'x'.repeat(65536))
+  fs.writeFileSync(join(home,'tiny'),'x')
+  const x={...pre(''),session_id,cwd:home,permission_mode:'default',tool_name:'tools.exec_command',
+    tool_input:{cmd:'cat '+file,workdir:home,yield_time_ms:300,description:'private-value'}}
+  const stats=()=>context(home,session_id,{action:'stats'})
+  assert.equal(stats().lastPreToolUse,undefined)
+  const error={event:'PreCompact',message:'Foreign rollout',at:1000}
+  state(home,session_id,s=>{s.lastHookError=error})
+  const start=Date.now()
+  assert.equal(handle(home,x,true).hookSpecificOutput.permissionDecision,'allow')
+  const {lastPreToolUse:last,lastHookError}=stats()
+  assert.ok(last.at>=start && last.at<=Date.now())
+  assert.deepEqual(last,{at:last.at,toolName:'tools.exec_command',inputKeys:['cmd','workdir','yield_time_ms','description'],
+    permissionMode:'default',rewrote:true,permissionDecision:'allow',reason:'rewritten'})
+  assert.deepEqual(lastHookError,error)
+  for (const [change,reason] of [
+    [{tool_name:home,permission_mode:'private-mode',tool_input:{[file]:session_id,[home]:'private-value'}},'unsupported-tool'],
+    [{tool_input:{cmd:42}},'invalid-command'],[{tool_input:{cmd:'cat '+file,tty:true}},'tty-or-background'],
+    [{tool_input:{cmd:'codex-live-compact stats'}},'self-command'],[{tool_input:{cmd:'X'.repeat(24001)}},'too-long'],
+    [{tool_input:{cmd:'git status'}},'not-eligible-for-rewrite'],[{tool_input:{cmd:'cat missing'}},'not-eligible-for-rewrite'],
+    [{tool_input:{cmd:'cat tiny'}},'small-file']
+  ]) {
+    assert.deepEqual(handle(home,{...x,...change},true),{})
+    const info=stats().lastPreToolUse
+    assert.equal(info.reason,reason)
+    assert.equal(info.rewrote,false)
+    assert.equal(info.permissionDecision,null)
+    for (const secret of [file,home,session_id,'private-','cat ','git status']) assert.ok(!JSON.stringify(info).includes(secret))
+  }
+  context(home,session_id,{action:'freeze',freeze:true})
+  assert.deepEqual(handle(home,x),{})
+  assert.equal(stats().lastPreToolUse.reason,'frozen')
+  assert.deepEqual(stats().lastHookError,error)
+  state(home,session_id,s=>{s.lastHookError={event:session_id,message:'open '+join(home,file),at:1000}})
+  assert.deepEqual(stats().lastHookError,{event:'unknown',message:'Hook processing failed',at:1000})
+})
+test('review_only evaluates the rewrite without creating a vault or changing live session state',t=>{
+  const home=temp(t)
+  fs.writeFileSync(join(home,'probe'),'x'.repeat(65536))
+  const x={...pre('cat probe'),review_only:true,cwd:home,token_usage:{input_tokens:127000}}
+  const review=handle(home,x,true)
+  assert.equal(review.hookSpecificOutput.permissionDecision,'allow')
+  assert.equal(review.hookSpecificOutput.additionalContext,undefined)
+  assert.deepEqual(fs.readdirSync(home),['probe'])
+  handle(home,pre('git status'))
+  const before=state(home,'one')
+  assert.deepEqual(handle(home,x,true),review)
+  assert.deepEqual(state(home,'one'),before)
+  state(home,'one',s=>{s.disabled=true})
+  assert.deepEqual(handle(home,x,true),{})
+  assert.deepEqual(state(home,'one'),{...before,disabled:true})
+})
 test('no auto-approval of shell expressions, interactive, tiny or daemon commands', t=>{
   const home=temp(t)
   for (const cmd of ['echo hi','cat','cat -','cat x && echo y','cat $(ls)','tail -f a','npm start &','vim a','node','git diff --output=foo','cat /dev/tty','rg a b --pre=x'])
@@ -54,14 +166,15 @@ test('bypassPermissions keeps interactive, background, recursive and known tiny 
 test('hook process stdout rewrites real simple reads, preserves cwd and exact small output',posix,t=>{
   const home=temp(t)
   const env={...process.env,CODEX_HOME:home}
-  const result=spawnSync(process.execPath,['src/index.js',home],{env,input:JSON.stringify(pre('cat data.log')),encoding:'utf8'})
+  const log='one two three\n'.repeat(4500)
+  fs.writeFileSync(join(home,'data.log'),log)
+  const result=spawnSync(process.execPath,['src/index.js',home],{env,input:JSON.stringify({...pre('cat data.log'),cwd:home}),encoding:'utf8'})
   const out=JSON.parse(result.stdout).hookSpecificOutput
   assert.equal(out.permissionDecision,'allow')
   assert.equal(out.hookEventName,'PreToolUse')
   const run=()=>spawnSync('/bin/sh',['-c',out.updatedInput.command],{cwd:home,env,encoding:'utf8'})
   fs.writeFileSync(join(home,'data.log'),'a\r\n🙂b')
   assert.equal(run().stdout,'a\r\n🙂b')
-  const log='one two three\n'.repeat(4500)
   fs.writeFileSync(join(home,'data.log'),log)
   const r=run()
   assert.equal(r.status,0)

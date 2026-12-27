@@ -5,7 +5,7 @@ import { compacted, decide, observeRead, userTurn, proxyActive } from './session
 import { archiveOutput } from './ingress.js'
 import { directoryText } from './bridge.js'
 import { targetedRead } from './commands.js'
-import { failedCalls } from './penro-read-targets.js'
+import { failedCalls, isShellTool } from './penro-read-targets.js'
 
 export { proxyActive }
 const size = value => tokens(JSON.stringify(value))
@@ -89,7 +89,7 @@ function replay(groups,edits) {
   return nodes
 }
 function shellRead(call,m,value) {
-  if (!/^(bash|sh|shell|zsh|exec|exec_command|run_command)$/i.test(call.name)) return false
+  if (!isShellTool(call.name)) return false
   const exit = m.exit_code ?? value?.exit_code
   if (exit!==0 && (exit!=null || typeof value!=='string' ||
       !/^(?:Process exited with code 0|Exit code: 0)\s*$/im.test(value))) return false

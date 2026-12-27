@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4] - 2026-12-27
+
+- Fixed [#3](https://github.com/MerkyorLynn/codex-live-compact/issues/3) in Windows Codex Desktop Work Mode. `PreToolUse` pairs every replacement with `permissionDecision: "allow"`. Git and project tests stay with the host unless `bypassPermissions` is explicit.
+- Enabled size-checked, single-file PowerShell reads via `cat`, `Get-Content`, `gc` and `type` under normal permissions. Literal reads default to UTF-8. Flags, pipelines, expressions, UNC paths and alternate streams stay native.
+- Added raw `exec_command`, `tools.exec_command` and `shell_command` support with `cmd` or `command` alongside standard `Bash` input.
+- Added the latest sanitized `lastPreToolUse` decision alongside `lastHookError` in session stats. Recorded reviews leave live state untouched. Run `codex-live-compact install` after upgrading.
+
 ## [0.2.3] - 2026-12-27
 
 - **Windows verbatim (`\\?\`) rollout path normalization (`src/shadow.js`, `src/bridge.js`, `src/telemetry.js`, `src/index.js`, `src/shell-runner.js`)**: Normalize Windows extended-length verbatim paths (`\\?\C:\...` and `\\?\UNC\...` emitted by Codex Desktop / Rust `std::fs::canonicalize()`), 8.3 short paths (`fs.realpathSync.native`), and case variants before checking rollout directory containment (`isWithinDir`) and CLI entry identity (`samePath`). Eliminates false `Foreign rollout` rejections during `PreCompact`, `SessionStart`, and rollout telemetry reads (including `PreTurn` auto-compaction on resumed sessions) while strictly preserving symlink, `..` traversal, sibling-prefix, foreign-drive, and `\\.\` device-path security boundaries.

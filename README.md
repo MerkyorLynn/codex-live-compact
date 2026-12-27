@@ -1,4 +1,4 @@
-# Codex Live Compact v0.2.3
+# Codex Live Compact v0.2.4
 
 <p align="center">
   <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
@@ -8,20 +8,31 @@
 
 官方 ChatGPT OAuth 登录使用默认的 **Layer 1**。插件通过 Codex CLI 或 Desktop 的原生钩子和 MCP 运行，不启动监听，不改登录与路由。**Layer 2** 只供另行配置的 API Key 提供商选择启用。请勿将订阅会话指向代理。
 
-**v0.2.3 更新** · 修复 Windows Codex Desktop 恢复长会话自动压缩（如 `PreTurn` 场景）时因宿主传入扩展长路径 `\\?\C:\...`（Rust `std::fs::canonicalize` 规范格式）与 `C:\...` 不匹配导致误报 `Foreign rollout` 拒绝归档的问题：在 `bridge.js`、`telemetry.js` 与入口校验中统一规范化 Windows `\\?\` / `\\?\UNC\` 前缀、8.3 短路径及大小写，同时严格守住符号链接、`..` 穿越与设备路径安全红线。Windows 用户升级后请重新执行 `codex-live-compact install`。
+**v0.2.4 更新 · [#3](https://github.com/MerkyorLynn/codex-live-compact/issues/3)** · 修复 Windows Codex Desktop Work Mode 下读取大文件却没有归档的问题。现在 `PreToolUse` 仅在返回 `permissionDecision: "allow"` 时改写输入。兼容 `Bash` 的 `command` 和原始 `exec_command`、`tools.exec_command`、`shell_command` 的 `cmd` 或 `command`。升级后请重新执行 `codex-live-compact install`。
+
+用 `live_compact_context {"action":"stats"}` 查看最近一次实际钩子判断 `lastPreToolUse` 和最近一次错误 `lastHookError`（如有）。判断记录只保留时间、已知工具名与参数键、权限模式、改写结果和原因，不保存参数值、路径、凭据或会话 ID。`rewritten` 表示钩子已返回改写，实际归档请核对 `archivedOutputs` 和 `rawBytes`。连续查询 `stats` 会显示查询前的判断。只读复核（`review_only`）不会更新记录。
 
 **v0.2.2 更新** · 修复 Windows Codex CLI/Desktop 下两项关键兼容性问题：按平台原生路径分隔符计算插件内容摘要（解决 7 个钩子误报 `modified`）并改用 PowerShell 调用运算符 `& '...'` 启动钩子（解决 `UnexpectedToken` 退出码 1）；同时增强 Windows `codex.cmd` 探测、`doctor` 分项报错隔离、抑制 PowerShell `CLIXML` 噪音，并在 `stats` 中暴露最近一次钩子错误（`lastHookError`）。Windows 用户升级后请重新执行 `install`。
 
-## v0.2.1 实测基准（GPT-6.3-Astra xhigh 同窗对局 · 前后端 26 题 + 论文对齐 206 轮）
+## 最新实测基准（GPT-6.3-Astra xhigh 同窗对局 · 论文 §4.2 306 轮 + 前后端 26 题）
 
-`codex-cli 0.180.0-alpha.5.1` · `gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` 同窗并发配对全量实测：
+`codex-cli 0.180.0-alpha.5.1` · `gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` 同窗配对全量实测：
 
-- **前后端 26 题（667 项 · 52 场同窗配对）**：满题率 **`19/26 → 21/26（+2 满题）`**、检查项 **`655 → 659/667（均分 97.56% → 98.50%, +0.94 pp）`**（后端双满 `276/276`，前端 `13 → 15/20`）；总输入 **`109.38M → 89.63M（-18.05%，省 1,974 万）`**，**未缓存计费输入 `3,294.9K → 1,740.1K（-47.19%，后端 -66.60%）`**，峰值上下文 **`250.8K → 140.1K（-44.14%）`**，KV 缓存命中率前后端双涨 **`96.99% → 98.06%（+1.07 pp）`**，原生大压缩 **`6 → 0（-100%）`**，前端墙钟仅 `+4.6%` 近乎持平、后端 `0` 冗余检查点。
-- **论文对齐长程基准（`arXiv:2612.27532` §4.1 · 206 轮同窗并跑）**：全集 103 题总分 **`76/103 → 82/103（+5.83 pp）`**、未缓存 **`-13.99%`**、KV **`98.58% → 98.75%（+0.17 pp）`**、总墙钟 **`-2.66%`（反超原版快 360 秒）**、全链路 **`0` 冗余检查点**——其中 **Multi-step SWE（9 阶段）**通关率 **`4/9 → 6/9（+22.22 pp；`react` 4/4 100% 满分碾压原版 2/4）`**、未缓存 **`-12.20%`**（`css` `-23.80%`）、耗时 **`-4.70%`**；**LongDS-Bench v1.1 Lite（94 轮 · `GLM-5.3 Flash` `temp=0` 全判 188/188）**从 `v0.2.0` 的轻载回退彻底逆转为 **`72/94 → 76/94（+4.26 pp；`netflix` 26 → 29/34）`**，总输入 **`-17.16%`**、未缓存 **`-19.87%`**、峰值 **`-18.89%`**、`0` 误回读。
+- **论文 §4.2 长程基准（`v0.2.2` · `arXiv:2612.27532` Table 3 · 原生 275K / 258.4K 有效窗 · 306 轮/阶段全量完赛）**：
+  - **React-8（8 阶段连续全栈迁移 · 16 阶段）**：连续均分 **`78.11% → 88.64%（+10.53 pp）`**（原版 S4–S7 撞原生大压缩大幅失血，v0.2.2 在 S4 `+23.4pp` / S6 `+24.0pp` / S7 `+54.9pp` 强势稳住）；总输入 **`95.90M → 83.02M（-13.42%，省 1,287 万）`**、未缓存 **`956.4K → 894.9K（-6.44%）`**、耗时 **`-192.6s`（更准更省更快）**。
+  - **LongDS-145（4 项目单会话 145 轮 · `GLM-5.3 Flash` `temp=0` 290/290 独立终判）**：**`109/145 (75.17%)`** vs Stock `112/145 (77.24%)`（`football 36/42` 与 `movies 24/34` 全平，处于单次方差区间）；**306 轮全集总输入净省 880 万 Token（`-5.53%`）**，KV 缓存命中 **`98.91%`**（原版 `98.98%`，零前缀破坏）。
+- **前后端 26 题（`v0.2.1` · 667 项 · 52 场同窗配对）**：满题率 **`19/26 → 21/26（+2 满题）`**、检查项 **`655 → 659/667（均分 97.56% → 98.50%, +0.94 pp）`**（后端双满 `276/276`，前端 `13 → 15/20`）；总输入 **`109.38M → 89.63M（-18.05%，省 1,974 万）`**，**未缓存计费输入 `3,294.9K → 1,740.1K（-47.19%，后端 -66.60%）`**，峰值上下文 **`250.8K → 140.1K（-44.14%）`**，KV 缓存命中率前后端双涨 **`96.99% → 98.06%（+1.07 pp）`**，原生大压缩 **`6 → 0（-100%）`**。
+
+![Codex Live Compact v0.2.2 原生 275K 论文 §4.2 基准全量实测](docs/benchmark/charts/benchmark-codex-v022-paper-275k.png)
 
 ![Codex Live Compact v0.2.1 前后端 26 题同窗对局实测](docs/benchmark/charts/benchmark-codex-v021-fe-be.png)
 
+<details>
+<summary>历史版本基准图（v0.2.1 论文 §4.1 206 轮：总分 76→82/103 +5.83pp、未缓存 −13.99%、快 360s）</summary>
+
 ![Codex Live Compact v0.2.1 论文对齐长程基准实测](docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png)
+
+</details>
 
 | 能力 | Layer 1 · 官方登录 Hook + MCP | Layer 2 · 自定义提供商 + 本地代理 |
 | --- | --- | --- |
@@ -98,7 +109,7 @@ node bin/codex-live-compact.js stats --session ID
 
 请用 `map` 返回的 ID。区间包含两端，互不重叠，以当前投影视图为准。单个 `start_id` 选择一组。`"start_id":"A..B"` 等价于 `"start_id":"A","end_id":"B"`，同一区间只用一种写法。`text: null` 删除所选片段。用 `read` 读取返回的归档目标可追溯原文。代理在后续匹配的请求上应用映射，绝不改写 rollout JSONL。冻结保留已有摘要和预览，新内容原样传递。两种模式均可用 checkpoint 保存结构化锚点，传入 target 即可加载。纯钩子模式下 fold 返回 `mode: "append-only-hook"` 和实际保存结果。
 
-`disable` 仅对当前会话生效，跳过钩子、命令包装、新归档和所有代理替换。已有归档仍可用 `read` 和 `find` 读取。通过 `stats.disabled` 或 `stats --session ID` 查看状态。`enable` 后的下一次请求会重建分组，匹配的历史编辑可以重新生效。冻结状态独立保留。
+`disable` 仅对当前会话生效，跳过命令包装、新归档和所有代理替换。`PreToolUse` 仍记录跳过原因 `disabled`。已有归档仍可用 `read` 和 `find` 读取。通过 `stats.disabled` 或 `stats --session ID` 查看状态。`enable` 后的下一次请求会重建分组，匹配的历史编辑可以重新生效。冻结状态独立保留。
 
 ## 策略与存储
 
@@ -117,7 +128,8 @@ node bin/codex-live-compact.js stats --session ID
 - 只读保护适用于成功的定向 `cat`、`sed`、`nl`、`head`、`tail`、`jq`、`awk`、`grep` 和 `rg`。构建、测试日志和大文件继续按原策略判断。前缀受保护时，`latest` 会预留制动余量与 16,000 token 中的较大值。若加入新输出将达到这条线，可提前归档大结果，已锁定历史保持原样。
 - `recallHits` 记录成功取回正文的调用次数。策略反馈对每个来源每轮只计一次，每轮最多 256 个来源。目录读取、空结果和失败查询均不计入。
 - 窗口压力采用提供商用量。控制器计算前缀缓存失效、写入溢价、阶梯价格、复用和回读成本。`src/penro-rates.js` 中的参考价格和系列估值用于决策。没有精确计数时，可见文本与入口节省按每四字节一个 token 估算，未扣除回读、提示和模型请求成本。
-- macOS 和 Linux 沿用已配置的 shell，Windows 使用 PowerShell。允许包装受限的只读管道。测试、Git 和 Windows 别名可能执行项目代码，需宿主审批。宿主可拒绝改写。仅显式 `bypassPermissions` 放宽至一般前台命令。TTY 和后台任务保留原路径。前台进程退出后管道最多再等待 200 毫秒，更晚的输出可能丢失。
+- 默认权限下，Windows 仅包装 `cat`、`Get-Content`、`gc`、`type` 对单个本地普通文件的字面量读取，例如 `cat probe.txt`。文件须超过当前阈值且不超过 256 MiB。带选项、管道、表达式、通配符、UNC 或备用数据流的命令交回宿主。Windows PowerShell 对这些读取默认使用 UTF-8。macOS 和 Linux 沿用已配置的 shell，允许受限的只读管道。
+- Git 和项目测试命令保留宿主审批流程。仅显式 `bypassPermissions` 放宽至一般前台命令。TTY 和后台任务保留原路径。前台进程退出后管道最多再等待 200 毫秒，更晚的输出可能丢失。
 - PreCompact 在可用时保存原始快照。PostCompact 将目录和最近的检查点留给下次会话启动或提交提示。`$CODEX_HOME/live-compact/shadow` 下档案与临时代理快照共享 256 MiB，按最近访问顺序轮换。会话状态、摘要和档案为私有明文，读取档案时校验 SHA-256。回读会把所选内容发送给模型。日志和摘要均应视为不可信数据。
 
 ## 回读示例
