@@ -151,12 +151,15 @@ export class PolicyController {
     getSummaryRatio() {
         return this.est.getSummaryRatio();
     }
+    revokeActiveSplit() {
+        this.activeSplitUnlocked = false;
+        this.emergencyTailStartId = undefined;
+    }
     onUserTurn() {
         this.est.onUserTurn();
         this.foldOnlyLatch = false;
         this.rentActive = 0;
-        this.activeSplitUnlocked = false;
-        this.emergencyTailStartId = undefined;
+        this.revokeActiveSplit();
         this.lastCliffHeadroom = undefined;
     }
     onReuseObserved(distanceSteps, isArchiveMiss = false) {
@@ -177,6 +180,8 @@ export class PolicyController {
         if (reset || ev.removedSummaryCount > 0 || ev.kind === 'fold' || ev.pool === 'fold') {
             this.rentSummary = this.rentMixed = 0;
             this.foldAuthorized = false;
+            // Older sessions may have persisted an unlock alongside the fold-only latch.
+            if (this.foldOnlyLatch) this.revokeActiveSplit();
             this.foldOnlyLatch = false;
         }
         if (ev.pool !== 'fold' && !(ev.kind === 'fold' && !ev.pool)) {
@@ -185,14 +190,15 @@ export class PolicyController {
             } else {
                 this.rentDone = 0;
                 this.rentActive = 0;
-                this.activeSplitUnlocked = false;
-                this.emergencyTailStartId = undefined;
+                this.revokeActiveSplit();
             }
         }
         this.lastUrgentHeadroom = undefined;
         this.lastCliffHeadroom = undefined;
     }
     decide(nodes, latestTokens) {
+        // The inventory check below can clear the latch before authorization.
+        if (this.foldOnlyLatch) this.revokeActiveSplit();
         const postCompactionCooldown = this.justCompacted;
         this.justCompacted = false;
         const readHardCap = this.cfg.readHardCapTokens ?? POLICY_PRIORS.DEFAULT_READ_HARD_CAP;
@@ -301,7 +307,6 @@ export class PolicyController {
         const cliffEligible = cliff !== undefined && cliff < this.cfg.usableWindow && cliffMult > 1 && cliffHeadroom <= brakingMargin && (this.lastCliffHeadroom === undefined || cliffHeadroom <= this.lastCliffHeadroom - Math.max(POLICY_PRIORS.USER_TURN_PADDING, Math.round(gP90)));
         let mode = 'none';
         let selected = [];
-        let protectedTailStartId = protectedNodes[0]?.id;
         let piggybackFold = false;
         let emergencyTailRelaxed = false;
         if (hardUrgent) {
@@ -309,7 +314,6 @@ export class PolicyController {
             if (netDone >= neededRelief) {
                 mode = 'urgent';
                 selected = inv.completedNodes;
-                protectedTailStartId = activeOlderNodes[0]?.id ?? protectedNodes[0]?.id;
                 this.rentDone = 0;
             } else if (netDoneAndOlder >= neededRelief) {
                 mode = 'urgent';
@@ -318,7 +322,6 @@ export class PolicyController {
                     ...inv.completedNodes,
                     ...activeOlderNodes
                 ];
-                protectedTailStartId = protectedNodes[0]?.id;
                 this.rentDone = 0;
                 this.rentActive = 0;
             } else if (netDoneAndOlder > 0 && inv.summaryCount >= 2 && netDoneAndOlder + mixedNet >= neededRelief) {
@@ -328,7 +331,6 @@ export class PolicyController {
                     ...inv.completedNodes,
                     ...activeOlderNodes
                 ];
-                protectedTailStartId = protectedNodes[0]?.id;
                 piggybackFold = true;
                 this.foldAuthorized = true;
                 this.foldOnlyLatch = false;
@@ -369,7 +371,6 @@ export class PolicyController {
                     this.activeSplitUnlocked = true;
                     this.emergencyTailStartId = emergencyTailStart;
                     selected = emergencyPool;
-                    protectedTailStartId = emergencyTailStart;
                     this.rentDone = 0;
                     this.rentActive = 0;
                     if (emergencyNet < neededRelief && inv.summaryCount >= 2 && mixedNet > 0) {
@@ -384,7 +385,6 @@ export class PolicyController {
                         ...inv.completedNodes,
                         ...activeOlderNodes
                     ];
-                    protectedTailStartId = protectedNodes[0]?.id;
                     this.rentDone = 0;
                     this.rentActive = 0;
                     if (netDoneAndOlder < neededRelief && inv.summaryCount >= 2 && mixedNet > 0) {
@@ -411,7 +411,6 @@ export class PolicyController {
             if (tryCliff(netDone, lambda * cFixDone)) {
                 mode = 'cliff';
                 selected = inv.completedNodes;
-                protectedTailStartId = activeOlderNodes[0]?.id ?? protectedNodes[0]?.id;
                 this.rentDone = 0;
             } else if (tryCliff(netDoneAndOlder, activeTotalCost)) {
                 mode = 'cliff';
@@ -420,7 +419,6 @@ export class PolicyController {
                     ...inv.completedNodes,
                     ...activeOlderNodes
                 ];
-                protectedTailStartId = protectedNodes[0]?.id;
                 this.rentDone = 0;
                 this.rentActive = 0;
             } else if (inv.summaryCount >= 2 && tryCliff(netFold, cFixFold)) {
@@ -435,7 +433,6 @@ export class PolicyController {
             if (doneDue) {
                 mode = 'done';
                 selected = inv.completedNodes;
-                protectedTailStartId = activeOlderNodes[0]?.id ?? protectedNodes[0]?.id;
                 this.rentDone = 0;
                 if (canPiggyback(inv.completedTokens, suffixDone)) {
                     piggybackFold = true;
@@ -449,7 +446,6 @@ export class PolicyController {
                     ...inv.completedNodes,
                     ...activeOlderNodes
                 ];
-                protectedTailStartId = protectedNodes[0]?.id;
                 this.rentDone = 0;
                 this.rentActive = 0;
                 if (canPiggyback(doneAndOlderTokens, suffixActive)) {
@@ -467,16 +463,31 @@ export class PolicyController {
         const removableTokens = selected.reduce((s, n)=>s + n.tokens, 0);
         const shouldNotify = mode !== 'none' && selected.length > 0 && removableTokens > 0;
         const candidateIds = shouldNotify ? selected.map((n)=>n.id) : [];
-        const stateTailStartId = this.activeSplitUnlocked ? this.emergencyTailStartId ?? protectedNodes[0]?.id : activeOlderNodes[0]?.id ?? protectedNodes[0]?.id;
-        const effectiveTailStartId = shouldNotify && mode !== 'fold' ? protectedTailStartId : stateTailStartId;
-        const authorizedWorkNodes = this.activeSplitUnlocked ? [
+        if (mode === 'fold') {
+            this.foldOnlyLatch = true;
+            this.revokeActiveSplit();
+        } else if (mode !== 'none') this.foldOnlyLatch = false;
+
+        // A notice fixes the exact active prefix. Only quiet steps may reuse
+        // an emergency split beyond the current economic split.
+        let activeCount = this.activeSplitUnlocked ? bestK : 0;
+        if (this.foldOnlyLatch) activeCount = 0;
+        else if (shouldNotify) {
+            activeCount = selected.length - inv.completedNodes.length;
+            // A completed-only notice also revokes reuse of bestK on quiet steps.
+            if (activeCount === 0) this.activeSplitUnlocked = false;
+        } else if (this.activeSplitUnlocked && this.emergencyTailStartId !== undefined) {
+            const offset = protectedNodes.findIndex((n)=>n.id === this.emergencyTailStartId);
+            if (offset > 0) activeCount += offset;
+        }
+        const effectiveTailStartId = inv.activeWorkNodes[activeCount]?.id;
+        // Never let a superseded emergency boundary revive on a later step.
+        if (activeCount === 0 || this.emergencyTailStartId !== effectiveTailStartId) this.emergencyTailStartId = undefined;
+        const authorizedWorkNodes = this.foldOnlyLatch ? [] : [
             ...inv.completedNodes,
-            ...activeOlderNodes,
-            ...this.emergencyTailStartId ? protectedNodes.slice(0, Math.max(0, protectedNodes.findIndex((n)=>n.id === this.emergencyTailStartId))) : []
-        ] : inv.completedNodes;
-        if (mode === 'fold') this.foldOnlyLatch = true;
-        else if (mode !== 'none') this.foldOnlyLatch = false;
-        const authorizedWorkIds = this.foldOnlyLatch ? [] : authorizedWorkNodes.map((n)=>n.id);
+            ...inv.activeWorkNodes.slice(0, activeCount)
+        ];
+        const authorizedWorkIds = authorizedWorkNodes.map((n)=>n.id);
         const authorizedSummaryIds = this.foldAuthorized && inv.summaryCount >= 2 ? inv.summaryNodes.map((n)=>n.id) : [];
         const authorizedIds = mode === 'fold' || this.foldOnlyLatch ? authorizedSummaryIds : [
             ...authorizedSummaryIds,

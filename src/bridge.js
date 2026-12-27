@@ -1,18 +1,83 @@
 import fs from 'node:fs'
-import { basename, join } from 'node:path'
-import { isWithinDir, readFile, realPath, session, state, targetId, vault } from './shadow.js'
+import { basename, join, posix, win32 } from 'node:path'
+import { isRegular, isWithinDir, readOpenedFile, realPath, regular, sameFile, samePath,
+  session, state, targetId, vault, withVerifiedFile } from './shadow.js'
 import { diagnostic } from './preview.js'
 import { compacted } from './session-policy.js'
 
+// Only canonicalize the home prefix of the request. Root and descendant
+// names must come from the request, never from the target of a link.
+export function rolloutLocation(home,raw,platform=process.platform,canonical=realPath) {
+  if (typeof raw!=='string' || !raw || raw.includes('\0') || raw.split(/[\\/]/).includes('..'))
+    throw Error('Foreign rollout')
+  const paths = platform==='win32' ? win32 : posix
+  const requested = paths.resolve(raw)
+  if (platform==='win32' && requested.startsWith('\\\\.\\')) throw Error('Foreign rollout')
+  const base = canonical(home)
+  const {root:volume} = paths.parse(requested)
+  const parts = requested.slice(volume.length).split(paths.sep)
+  for (let i=0; i<parts.length-1; i++) {
+    const name = platform==='win32' ? parts[i].toLowerCase() : parts[i]
+    if (name!=='sessions' && name!=='archived_sessions') continue
+    const parent = paths.join(volume,...parts.slice(0,i))
+    if (samePath(canonical(parent),base,platform)) return {base,name,segments:parts.slice(i+1)}
+  }
+  throw Error('Foreign rollout')
+}
+function inspectRollout(home,x) {
+  const {base,name,segments} = rolloutLocation(home,x.transcript_path)
+  const directories = []
+  let file = base
+  for (const part of [name,...segments]) {
+    const st = fs.lstatSync(file,{bigint:true,throwIfNoEntry:false})
+    if (!st?.isDirectory() || st.isSymbolicLink()) throw Error('Foreign rollout')
+    directories.push({path:file,st})
+    file = join(file,part)
+  }
+  const st = regular(file,{bigint:true})
+  const path = realPath(file)
+  if (!isWithinDir(path,join(base,name)) || !samePath(path,file) ||
+      !basename(path).endsWith('-'+session(x.session_id)+'.jsonl')) throw Error('Foreign rollout')
+  return {path,directories,st}
+}
+export function rolloutPath(home,x) {
+  return inspectRollout(home,x).path
+}
+// A renamed parent can leave both the pathname and the leaf inode intact.
+// Check the whole chain again while holding the descriptor, before reading.
+function verifyChain(directories,path,opened) {
+  for (const dir of directories) {
+    const now = fs.lstatSync(dir.path,{bigint:true,throwIfNoEntry:false})
+    if (!now?.isDirectory() || now.isSymbolicLink() || !sameFile(now,dir.st)) throw Error('File changed')
+  }
+  const current = fs.lstatSync(path,{bigint:true,throwIfNoEntry:false})
+  if (!isRegular(current) || !sameFile(current,opened) || !samePath(realPath(path),path))
+    throw Error('File changed')
+}
+export function openVerifiedRollout(home,x,read,prefix='') {
+  const {path,directories,st} = inspectRollout(home,x)
+  if (!basename(path).startsWith(prefix)) throw Error('Foreign rollout')
+  try {
+    return withVerifiedFile(path,st,(fd,opened)=>{
+      verifyChain(directories,path,opened)
+      return read(fd,Number(opened.size))
+    })
+  } catch (e) {
+    // A vanished component or O_NOFOLLOW rejection can fail the open itself.
+    if (['ENOENT','ENOTDIR','ELOOP','EMLINK','EISDIR'].includes(e.code)) throw Error('File changed')
+    throw e
+  }
+}
+export function rolloutHeader(bytes,id) {
+  const newline = bytes.indexOf(10)
+  const header = JSON.parse(newline<0 ? bytes : bytes.subarray(0,newline))
+  if (header?.type!=='session_meta' || header.payload?.id!==id) throw Error('Session mismatch')
+  return header.payload
+}
 function rollout(home, x) {
-  const dir = join(realPath(home), 'sessions')
-  const path = realPath(x.transcript_path)
-  if (!fs.lstatSync(dir).isDirectory() || !isWithinDir(path, dir) ||
-      !basename(path).endsWith('-' + session(x.session_id) + '.jsonl')) throw Error('Foreign rollout')
-  const bytes = x.hook_event_name === 'SessionStart' ? readFile(path,1024 ** 2,true) : readFile(path)
-  const header = JSON.parse(bytes.subarray(0, bytes.indexOf(10) < 0 ? bytes.length : bytes.indexOf(10)))
-  if (header.type !== 'session_meta' || header.payload.id !== x.session_id) throw Error('Session mismatch')
-  return { bytes, header: header.payload }
+  const bytes = openVerifiedRollout(home,x,(fd,size)=>x.hook_event_name === 'SessionStart'
+    ? readOpenedFile(fd,size,1024**2,true) : readOpenedFile(fd,size))
+  return { bytes, header:rolloutHeader(bytes,x.session_id) }
 }
 const clean = s => String(s ?? '').replace(/[<>\r\n\t]/g, ' ').slice(0,150)
 export function indexRollout(bytes, target) {

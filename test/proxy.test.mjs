@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {spawn,spawnSync} from 'node:child_process'
 import {temp} from '../scripts/helpers.js'
 import {startProxy,loopback,upstreamURL} from '../src/proxy.js'
-import {wireGroups} from '../src/projection.js'
+import {project,wireGroups} from '../src/projection.js'
 import {state,vault} from '../src/shadow.js'
 import {context} from '../src/context.js'
 
@@ -270,6 +270,47 @@ test('rejects OAuth hosts, redirects, browser traffic, ambiguous identity and st
   await send([],{status:502,extra:{model:'redirect'}})
   assert.equal(requests.length,1)
 })
+test('notice ranges round-trip in map order across long runs, protected gaps and singletons',t=>{
+  const home=temp(t),id='ranges'
+  const run=Array.from({length:30},(_,i)=>answer(i+'x'.repeat(2400)))
+  const items=[prompt('old'),...run,{role:'developer',content:'keep'},answer('only'),
+    prompt('later'),answer('first'),answer('second'),prompt('current')]
+  state(home,id,s=>{s.latest=31700})
+  const out=project(home,id,'input',items,{instance:'test',window:32000})
+  const groups=context(home,id,{action:'map'}).groups
+  const ids=groups.map(g=>g.id)
+  const notice=out.at(-1).content
+  const eligible=notice.match(/Eligible groups: (.+)<\/live_compact_notice>/)?.[1]
+  assert.equal(eligible,ids[1]+'..'+ids[30]+', '+ids[32]+', '+ids[34]+'..'+ids[35])
+  const changes=eligible.split(', ').map(start_id=>({start_id,text:null}))
+  const result=context(home,id,{action:'replace',changes})
+  assert.deepEqual(result.changes.map(c=>c.sources),[ids.slice(1,31),[ids[32]],ids.slice(34,36)])
+})
+
+test('interleaved summaries and work form one run even when policy lists summaries first',t=>{
+  const home=temp(t),id='mixed'
+  const items=Array.from({length:5},(_,i)=>answer(i+'x'.repeat(4500)))
+  items.push(prompt('current'))
+  const send=()=>project(home,id,'input',items,{instance:'test',window:32000})
+  send()
+  const ids=context(home,id,{action:'map'}).groups.map(g=>g.id)
+  context(home,id,{action:'replace',changes:[1,3].map(i=>({start_id:ids[i],text:'summary'.repeat(3500)}))})
+  state(home,id,s=>{s.latest=31700})
+  const notice=send().at(-1).content
+  assert.match(notice,/piggyback fold 2 summaries/)
+  assert.equal(notice.split('Eligible groups: ')[1],ids[0]+'..'+ids[4]+'</live_compact_notice>')
+})
+
+test('fragmented notices stop at the change limit without cutting an ID or bridging a gap',t=>{
+  const home=temp(t),id='fragmented'
+  const items=Array.from({length:65},(_,i)=>[answer(i+'x'.repeat(1200)),prompt('gap')]).flat()
+  state(home,id,s=>{s.latest=31700})
+  const notice=project(home,id,'input',items,{instance:'test',window:32000}).at(-1).content
+  const ids=context(home,id,{action:'map'}).groups.filter(g=>g.kind==='work').map(g=>g.id)
+  assert.match(notice,/first 64 runs/)
+  assert.equal(notice.split('Eligible groups: ')[1],ids.slice(0,64).join(', ')+'</live_compact_notice>')
+})
+
 test('notices exist only on the wire and stop after two ignored opportunities',async t=>{
   const {send,ctx,home}=await fixture(t)
   const items=[prompt('first'),answer(large),prompt('second')]

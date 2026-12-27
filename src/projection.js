@@ -142,6 +142,23 @@ function ingress(home,id,s,g,learn,protectedPrefix) {
   g.tokens = size(g.items)
 }
 
+const maxRanges = 64
+// Policy lists summaries and work separately. Only map neighbors form a range.
+function eligibleRuns(meta,ids) {
+  const allowed = new Set(ids)
+  const runs = []
+  for (let i=0; i<meta.length; i++) {
+    if (!allowed.has(meta[i].id)) continue
+    // Bound the notice at whole runs, keeping the last ID copyable.
+    if (runs.length===maxRanges) return 'Showing the first '+maxRanges+' runs. Eligible groups: '+runs.join(', ')
+    const first = meta[i].id
+    while (i+1<meta.length && allowed.has(meta[i+1].id)) i++
+    const last = meta[i].id
+    runs.push(first===last ? first : first+'..'+last)
+  }
+  return 'Eligible groups: '+runs.join(', ')
+}
+
 const describe = ({id,kind,tokens,locked,active})=>({id,kind,tokens,locked,active,complete:!locked})
 export function project(home,id,format,items,{instance,request,guard='auto',model,window}) {
   const {groups,protectedPrefix} = groupWire(items,format,guard)
@@ -187,8 +204,9 @@ export function project(home,id,format,items,{instance,request,guard='auto',mode
         delete s.outstanding
       }
       if (d.shouldNotify && !(s.strikes>=2)) {
-        const notice = '<live_compact_notice>'+d.notice+' Use live_compact_context replace with changes [{start_id,end_id,text}]. Eligible groups: '+
-          d.authorizedIds.slice(0,24).join(', ')+'</live_compact_notice>'
+        const notice = '<live_compact_notice>'+d.notice+
+          ' Use live_compact_context replace with changes [{start_id,text}]. Put each ID or A..B in start_id. '+
+          eligibleRuns(meta,d.authorizedIds)+'</live_compact_notice>'
         outgoing.push({role:'user',content:notice})
         s.outstanding = fingerprint
         s.notices = (s.notices || 0)+1
@@ -217,7 +235,7 @@ function ranges(nodes,args,preset='latest') {
       ...(args.correction!==undefined && {correction:args.correction}),
       ...(args.override!==undefined && {override:args.override})}]
   }
-  if (!Array.isArray(changes) || !changes.length || changes.length>64) throw Error('Provide 1–64 ranges')
+  if (!Array.isArray(changes) || !changes.length || changes.length>maxRanges) throw Error('Provide 1–'+maxRanges+' ranges')
   const locate = key=>Number.isSafeInteger(key) ? key : nodes.findIndex(g=>g.id===key)
   const used = new Set()
   return changes.map(c=>{

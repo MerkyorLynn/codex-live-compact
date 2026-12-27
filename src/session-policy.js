@@ -14,6 +14,8 @@ function prefixProtected(s) {
     (s.proxy.guard!=='off' && s.proxy.protectedPrefix===true)
 }
 
+const POLICY_REV = 2
+
 // Persist only data. Restore the controller and estimator prototypes on each hook.
 export function policy(s) {
   const cfg = {
@@ -27,7 +29,10 @@ export function policy(s) {
     Object.assign(p,rest)
     Object.assign(p.est,est)
     p.updateConfig(cfg)
+    // A legacy fold could leave an unlock behind even after clearing its latch.
+    if (!Number.isInteger(p.policyRev) || p.policyRev < POLICY_REV) p.revokeActiveSplit()
   }
+  p.policyRev = POLICY_REV
   s.policy = p
   return p
 }

@@ -61,27 +61,55 @@ export function directory(path) {
   secure(path, true)
   return path
 }
-export function regular(path) {
-  const st = fs.lstatSync(path)
-  if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1) throw Error('Unsafe file')
+export function sameFile(a,b) {
+  return a.dev === b.dev && a.ino === b.ino
+}
+export function isRegular(st) {
+  return st?.isFile() && !st.isSymbolicLink() && (st.nlink === 1 || st.nlink === 1n)
+}
+export function regular(path,options) {
+  const st = fs.lstatSync(path,options)
+  if (!isRegular(st)) throw Error('Unsafe file')
   return st
 }
-export function readFile(path, max = CAP, headerOnly = false) {
-  const st = regular(path)
-  if (!headerOnly && st.size > max) throw Error('Over budget')
+export function readHeader(fd,size,max) {
+  const limit = Math.min(size,max)
+  const parts = []
+  // Read only the header blocks, even when the telemetry tail starts much later.
+  for (let offset=0; offset<limit;) {
+    const buffer = Buffer.alloc(Math.min(16384,limit-offset))
+    const n = fs.readSync(fd,buffer,0,buffer.length,offset)
+    if (!n) throw Error('File changed')
+    const bytes = buffer.subarray(0,n)
+    const newline = bytes.indexOf(10)
+    if (newline>=0) {
+      const last = bytes.subarray(0,newline)
+      return parts.length ? Buffer.concat([...parts,last]) : last
+    }
+    parts.push(bytes)
+    offset += n
+  }
+  if (size>limit) throw Error('Oversized header')
+  return Buffer.concat(parts)
+}
+// Keep the descriptor open through all caller-specific checks and the read.
+export function withVerifiedFile(path,expected,read) {
   const fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
   try {
-    const opened = fs.fstatSync(fd)
-    if (opened.dev !== st.dev || opened.ino !== st.ino || opened.nlink !== 1) throw Error('File changed')
-    if (headerOnly) {
-      const buffer = Buffer.alloc(Math.min(opened.size,max))
-      const n = fs.readSync(fd,buffer,0,buffer.length,0)
-      const newline = buffer.indexOf(10)
-      if (newline < 0 && opened.size > n) throw Error('Oversized header')
-      return buffer.subarray(0,newline < 0 ? n : newline)
-    }
-    return fs.readFileSync(fd)
+    const opened = fs.fstatSync(fd,{bigint:true})
+    if (!isRegular(opened) || !sameFile(opened,expected)) throw Error('File changed')
+    return read(fd,opened)
   } finally { fs.closeSync(fd) }
+}
+export function readOpenedFile(fd,size,max=CAP,headerOnly=false) {
+  if (headerOnly) return readHeader(fd,size,max)
+  if (size>max) throw Error('Over budget')
+  return fs.readFileSync(fd)
+}
+export function readFile(path, max = CAP, headerOnly = false) {
+  const st = regular(path,{bigint:true})
+  if (!headerOnly && st.size > max) throw Error('Over budget')
+  return withVerifiedFile(path,st,(fd,opened)=>readOpenedFile(fd,Number(opened.size),max,headerOnly))
 }
 export function atomic(file, data) {
   const tmp = file + '.' + randomUUID() + '.tmp'

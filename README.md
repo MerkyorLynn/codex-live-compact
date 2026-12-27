@@ -1,4 +1,4 @@
-# Codex Live Compact v0.2.4
+# Codex Live Compact v0.2.5
 
 <p align="center">
   <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">

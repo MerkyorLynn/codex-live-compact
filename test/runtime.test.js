@@ -2,11 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
-import { join, resolve } from 'node:path'
+import { join, resolve, toNamespacedPath, win32 } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { handle } from '../src/index.js'
 import { evaluateRewrite } from '../src/shell-runner.js'
-import { isWithinDir, normalizeComparablePath, realPath, samePath, state, targetId, vault } from '../src/shadow.js'
+import { digest, isWithinDir, normalizeComparablePath, realPath, samePath, state, targetId, vault } from '../src/shadow.js'
+import { rolloutLocation, rolloutPath } from '../src/bridge.js'
 import { readTelemetry } from '../src/telemetry.js'
 import { context } from '../src/context.js'
 import { doctor } from '../src/manager.js'
@@ -438,24 +439,244 @@ test('Windows extended-length (\\\\?\\) and case-variant rollout paths normalize
   assert.equal(isWithinDir('\\\\?\\D:\\Work\\Alice\\.codex\\sessions\\rollout-abc.jsonl',dir,'win32'),false)
   assert.equal(isWithinDir('\\\\.\\C:\\Work\\Alice\\.codex\\sessions\\rollout-abc.jsonl',dir,'win32'),false)
 })
-test('PreCompact and readTelemetry accept real Windows \\\\?\\ verbatim rollout paths',{skip:process.platform!=='win32'},t=>{
-  const home=temp(t),id='win_verbatim',dir=join(home,'sessions','2026','12','26')
-  fs.mkdirSync(dir,{recursive:true})
-  const rawPath=join(dir,'rollout-2026-12-26-'+id+'.jsonl')
-  const raw=[
-    JSON.stringify({type:'session_meta',payload:{id,model:'gpt-6.3-astra'}}),
-    JSON.stringify({type:'event_msg',payload:{type:'token_count',info:{model_context_window:258400,last_token_usage:{input_tokens:12345,cached_input_tokens:10000,output_tokens:200}}}})
-  ].join('\n')+'\n'
-  fs.writeFileSync(rawPath,raw)
-  const canon=realPath(rawPath)
-  const verbatim=canon.startsWith('\\\\?\\')?canon:'\\\\?\\'+canon
-  assert.deepEqual(handle(home,{hook_event_name:'PreCompact',turn_id:'t1',session_id:id,transcript_path:verbatim}),{})
-  assert.deepEqual(handle(home,{hook_event_name:'PostCompact',turn_id:'t1',session_id:id,transcript_path:verbatim}),{})
+test('Windows 8.3 and verbatim rollout paths resolve the parent of the requested root',()=>{
+  const home='C:\\Users\\Example Person\\.codex'
+  const short='C:\\Users\\EXAMPL~1\\.codex'
+  const file='C:\\Users\\EXAMPL~1\\.codex\\sessions\\2026\\rollout-aa.jsonl'
+  const canonical=path=>samePath(path,short,'win32') ? win32.toNamespacedPath(home) : path
+  for (const raw of [file,win32.toNamespacedPath(file)]) {
+    assert.deepEqual(rolloutLocation(home,raw,'win32',canonical),
+      {base:home,name:'sessions',segments:['2026','rollout-aa.jsonl']})
+  }
+  const external='C:\\outside\\archived_sessions'
+  const alias=path=>path===external ? win32.join(home,'archived_sessions') : canonical(path)
+  assert.throws(()=>rolloutLocation(home,win32.join(external,'rollout-aa.jsonl'),'win32',alias),/Foreign rollout/)
+  assert.throws(()=>rolloutLocation(home,short+'\\bad\\..\\sessions\\rollout-aa.jsonl','win32',canonical),/Foreign rollout/)
+})
+for (const root of ['sessions','archived_sessions']) {
+  test('resumed '+root+' PreTurn auto-compaction injects on the same turn (verbatim paths on Windows)',t=>{
+    const home=temp(t),id='resumed'
+    const dir=root==='sessions' ? join(home,root,'2026','12','26') : join(home,root)
+    fs.mkdirSync(dir,{recursive:true})
+    const file=join(dir,'rollout-2026-12-26-'+id+'.jsonl')
+    const raw=[
+      {type:'session_meta',payload:{id}},
+      {type:'event_msg',payload:{type:'task_started',turn_id:'prior'}},
+      {type:'event_msg',payload:{type:'token_count',info:{model_context_window:258400,
+        last_token_usage:{input_tokens:12345,cached_input_tokens:10000,output_tokens:200}}}}
+    ].map(row=>JSON.stringify(row)).join('\n')+'\n'
+    fs.writeFileSync(file,raw)
+    // Exercise verbatim containment everywhere and pass the native path to real hook processes.
+    const winDir=win32.join('C:\\Work',root)
+    assert.ok(isWithinDir(win32.toNamespacedPath(win32.join(winDir,'rollout-resumed.jsonl')),winDir,'win32'))
+    const transcript_path=toNamespacedPath(realPath(file))
+    if (process.platform==='win32') assert.ok(transcript_path.startsWith('\\\\?\\'))
+    const req={session_id:id,transcript_path,turn_id:'t1'}
+    const hook=(hook_event_name,fields)=>{
+      const p=spawnSync(process.execPath,['src/index.js',home],{
+        encoding:'utf8',input:JSON.stringify({...req,hook_event_name,...fields})
+      })
+      assert.equal(p.status,0,p.stderr)
+      return JSON.parse(p.stdout)
+    }
+    assert.deepEqual(hook('SessionStart',{source:'resume'}),{})
+    assert.deepEqual(hook('PreCompact',{trigger:'auto'}),{})
+    assert.deepEqual(hook('PostCompact',{trigger:'auto'}),{})
+    const injected=hook('UserPromptSubmit',{prompt:'continue'}).hookSpecificOutput
+    assert.equal(injected.hookEventName,'UserPromptSubmit')
+    assert.match(injected.additionalContext,/<penro_directory>[\s\S]*turn prior[\s\S]*<\/penro_directory>/)
+    assert.deepEqual(hook('UserPromptSubmit',{prompt:'retry'}),{})
+    const info=context(home,id,{action:'stats'})
+    assert.equal(info.compactions,1)
+    assert.equal(info.retained,1)
+    assert.equal(info.lastHookError,undefined)
+    const v=vault(home,id)
+    assert.equal(v.get(v.list()[0].target).body.toString(),raw)
+    const tel=readTelemetry(home,req)
+    assert.equal(tel.window,258400)
+    assert.equal(tel.usage.input_tokens,12345)
+    assert.deepEqual(info.usage,tel.usage)
+  })
+}
+
+test('both rollout readers reject linked archive roots, escapes and foreign paths',t=>{
+  const home=temp(t),id='a',archive=join(home,'archived_sessions')
+  const name='rollout-a.jsonl',foreign=join(home,'archived_sessions-other')
+  fs.mkdirSync(foreign)
+  fs.writeFileSync(join(foreign,name),JSON.stringify({type:'session_meta',payload:{id}})+'\n')
+  const reject=transcript_path=>{
+    const req={session_id:id,transcript_path}
+    assert.throws(()=>handle(home,{...req,hook_event_name:'PreCompact',trigger:'auto'}),/Foreign rollout/)
+    assert.throws(()=>readTelemetry(home,req),/Foreign rollout/)
+  }
+  reject(join(foreign,name))
+  fs.symlinkSync(foreign,archive,'junction')
+  reject(join(archive,name))
+  fs.unlinkSync(archive)
+  const sessions=join(home,'sessions')
+  fs.mkdirSync(sessions)
+  fs.copyFileSync(join(foreign,name),join(sessions,name))
+  fs.symlinkSync(sessions,archive,'junction')
+  reject(join(archive,name))
+  fs.unlinkSync(archive)
+  fs.mkdirSync(archive)
+  fs.symlinkSync(foreign,join(archive,'escape'),'junction')
+  reject(join(archive,'escape',name))
+  reject(archive+'/../archived_sessions-other/'+name)
+  fs.copyFileSync(join(foreign,name),join(archive,'rollout-other.jsonl'))
+  reject(join(archive,'rollout-other.jsonl'))
+  fs.copyFileSync(join(foreign,name),join(archive,'other-a.jsonl'))
+  assert.throws(()=>readTelemetry(home,{session_id:id,transcript_path:join(archive,'other-a.jsonl')}),/Foreign rollout/)
+  const req={session_id:id,transcript_path:join(archive,name)}
+  fs.linkSync(join(foreign,name),req.transcript_path)
+  assert.throws(()=>handle(home,{...req,hook_event_name:'PreCompact'}),/Unsafe file/)
+  assert.throws(()=>readTelemetry(home,req),/Unsafe file/)
   const info=context(home,id,{action:'stats'})
-  assert.equal(info.compactions,1)
-  assert.equal(info.retained,1)
-  assert.equal(info.lastHookError,undefined)
-  const tel=readTelemetry(home,{session_id:id,transcript_path:verbatim})
-  assert.equal(tel.window,258400)
-  assert.equal(tel.usage.input_tokens,12345)
+  assert.equal(info.compactions,0)
+  assert.equal(info.retained,0)
+})
+
+test('rollout readers reject directory aliases even when the target is a valid archive',async t=>{
+  const home=temp(t),sessions=join(home,'sessions'),archive=join(home,'archived_sessions')
+  const dir=join(archive,'2026','12'),name='rollout-a.jsonl'
+  fs.mkdirSync(sessions)
+  fs.mkdirSync(dir,{recursive:true})
+  fs.writeFileSync(join(dir,name),JSON.stringify({type:'session_meta',payload:{id:'a'}})+'\n')
+  for (const parent of [archive,sessions,home,join(archive,'2026')])
+    fs.symlinkSync(dir,join(parent,'alias'),'junction')
+  const valid=archive+'/./2026/12/'+name
+  assert.equal(rolloutPath(home,{session_id:'a',transcript_path:valid}),realPath(join(dir,name)))
+  for (const [label,base] of [
+    ['internal alias',archive+'/alias'],
+    ['cross-root alias',sessions+'/alias'],
+    ['cross-root ./alias',sessions+'/./alias'],
+    ['external directory alias',home+'/alias'],
+    ['nested alias',archive+'/2026/alias'],
+    ['parent traversal into a valid root',sessions+'/../archived_sessions/2026/12']
+  ]) await t.test(label,()=>{
+    const req={session_id:'a',transcript_path:base+'/'+name}
+    const rejected=/Foreign rollout|Unsafe file/
+    assert.throws(()=>rolloutPath(home,req),rejected)
+    assert.throws(()=>readTelemetry(home,req),rejected)
+    assert.throws(()=>handle(home,{...req,hook_event_name:'PreCompact'}),rejected)
+  })
+})
+
+for (const reader of ['PreCompact','readTelemetry']) {
+  for (const swap of ['external link','new directory with the original file']) {
+    test(reader+' rejects a parent swap after canonicalization ('+swap+')',t=>{
+      const home=realPath(temp(t)),outside=realPath(temp(t))
+      const parent=join(home,'sessions','2026'), name='rollout-aa.jsonl'
+      const file=join(parent,'12',name)
+      const req={session_id:'aa',transcript_path:file,hook_event_name:'PreCompact'}
+      for (const [dir,input_tokens] of [[parent,12345],[outside,77777]]) {
+        fs.mkdirSync(join(dir,'12'),{recursive:true})
+        fs.writeFileSync(join(dir,'12',name),[
+          {type:'session_meta',payload:{id:'aa'}},
+          {type:'event_msg',payload:{type:'token_count',info:{last_token_usage:{input_tokens}}}}
+        ].map(row=>JSON.stringify(row)).join('\n')+'\n')
+      }
+      assert.equal(readTelemetry(home,req).usage.input_tokens,12345)
+      const canonical=fs.realpathSync.native, open=fs.openSync
+      let swapped=false,fd
+      t.mock.method(fs.realpathSync,'native',(path,...args)=>{
+        const result=canonical(path,...args)
+        if (!swapped && samePath(result,file)) {
+          swapped=true
+          fs.renameSync(parent,parent+'-original')
+          if (swap==='external link') fs.symlinkSync(outside,parent,'junction')
+          else {
+            fs.mkdirSync(parent)
+            fs.renameSync(join(parent+'-original','12'),join(parent,'12'))
+          }
+        }
+        return result
+      })
+      t.mock.method(fs,'openSync',(path,flags,...args)=>{
+        if (samePath(path,file)) {
+          assert.equal(flags,fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
+          fd=open(path,flags,...args)
+          return fd
+        }
+        return open(path,flags,...args)
+      })
+      const reads=['readFileSync','readSync'].map(method=>t.mock.method(fs,method))
+      const read=reader==='PreCompact' ? handle : readTelemetry
+      assert.throws(()=>read(home,req),/File changed|Foreign rollout/)
+      assert.ok(swapped)
+      assert.throws(()=>fs.fstatSync(fd),{code:'EBADF'})
+      for (const fn of reads) assert.ok(!fn.mock.calls.some(call=>call.arguments[0]===fd))
+      assert.equal(state(home,'aa').pending,undefined)
+      assert.deepEqual(vault(home,'aa').list(),[])
+    })
+  }
+}
+
+test('rollout verification rejects a replaced leaf even if the open descriptor still points to the original',t=>{
+  const home=realPath(temp(t)),dir=join(home,'archived_sessions')
+  const file=join(dir,'rollout-aa.jsonl'),req={session_id:'aa',transcript_path:file}
+  fs.mkdirSync(dir)
+  const header=JSON.stringify({type:'session_meta',payload:{id:'aa'}})+'\n'
+  fs.writeFileSync(file,header)
+  const open=fs.openSync
+  let fd
+  t.mock.method(fs,'openSync',(path,flags,...args)=>{
+    const opened=open(path,flags,...args)
+    if (samePath(path,file) && fd===undefined) {
+      fd=opened
+      fs.renameSync(file,file+'.original')
+      fs.writeFileSync(file,header)
+    }
+    return opened
+  })
+  assert.throws(()=>readTelemetry(home,req),/File changed/)
+  assert.throws(()=>fs.fstatSync(fd),{code:'EBADF'})
+})
+
+test('telemetry preserves a complete first row exactly 256 KiB from EOF and its byte offset',t=>{
+  const home=temp(t),dir=join(home,'sessions')
+  fs.mkdirSync(dir)
+  const req={session_id:'aa',transcript_path:join(dir,'rollout-aa.jsonl')}
+  const header=JSON.stringify({type:'session_meta',payload:{id:req.session_id}})
+  const usage={input_tokens:12345,cached_input_tokens:12000,output_tokens:100,reasoning_output_tokens:5}
+  const row=JSON.stringify({type:'event_msg',payload:{type:'token_count',info:{last_token_usage:usage}}})
+  const tail=(row+'\n{}').padEnd(262144-1)+'\n'
+  assert.equal(Buffer.byteLength(header),45)
+  assert.equal(Buffer.byteLength(tail),262144)
+  fs.writeFileSync(req.transcript_path,header+'\n'+tail)
+  assert.deepEqual(readTelemetry(home,req),{usage,key:digest(JSON.stringify([46,usage]))})
+  // The same parseable bytes are a partial row if the preceding byte is not a newline.
+  fs.writeFileSync(req.transcript_path,header+'\n '+tail)
+  assert.deepEqual(readTelemetry(home,req),{})
+})
+
+test('archive readers verify session metadata even before the telemetry tail',t=>{
+  const home=temp(t),dir=join(home,'archived_sessions')
+  fs.mkdirSync(dir)
+  const transcript_path=join(dir,'rollout-a.jsonl')
+  const req={session_id:'a',transcript_path}
+  for (const length of [0,300000]) {
+    fs.writeFileSync(transcript_path,JSON.stringify({type:'session_meta',payload:{id:'foreign'}})+'\n'+
+      JSON.stringify({payload:{text:'x'.repeat(length)}})+'\n')
+    assert.throws(()=>handle(home,{...req,hook_event_name:'PreCompact'}),/Session mismatch/)
+    assert.throws(()=>readTelemetry(home,req),/Session mismatch/)
+  }
+})
+
+test('long rollout headers span blocks but remain bounded for resume and telemetry',t=>{
+  const home=temp(t),dir=join(home,'archived_sessions')
+  fs.mkdirSync(dir)
+  const transcript_path=join(dir,'rollout-a.jsonl')
+  const req={session_id:'a',transcript_path,hook_event_name:'SessionStart'}
+  const write=size=>fs.writeFileSync(transcript_path,[
+    {type:'session_meta',payload:{id:'a',notes:'x'.repeat(size)}},
+    {type:'event_msg',payload:{text:'x'.repeat(300000)}},
+    {type:'turn_context',payload:{model_context_window:64000}}
+  ].map(row=>JSON.stringify(row)).join('\n'))
+  write(32000)
+  assert.deepEqual(handle(home,req),{})
+  assert.equal(readTelemetry(home,req).window,64000)
+  write(1024**2)
+  assert.throws(()=>handle(home,req),/Oversized header/)
+  assert.throws(()=>readTelemetry(home,req),/Oversized header/)
 })

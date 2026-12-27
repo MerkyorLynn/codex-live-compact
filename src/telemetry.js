@@ -1,6 +1,6 @@
 import fs from 'node:fs'
-import { basename, join } from 'node:path'
-import { isWithinDir, realPath, regular, session, digest } from './shadow.js'
+import { readHeader, digest } from './shadow.js'
+import { openVerifiedRollout, rolloutHeader } from './bridge.js'
 
 const positive = v => Number.isSafeInteger(v) && v > 0
 const count = v => positive(v) ? v : 0
@@ -25,29 +25,23 @@ export function recordUsage(s,usage,model,window) {
   s.samples = (s.samples || 0)+1
 }
 
-// Never load a full rollout on the hot path. Ignore partial writes and a split first line.
+// Verify the header and scan only the last 256 KiB for usage. Ignore split or partial rows.
 export function readTelemetry(home,x) {
-  const path = realPath(x.transcript_path)
-  const root = join(realPath(home),'sessions')
-  if (!fs.lstatSync(root).isDirectory() || !isWithinDir(path,root) ||
-      !basename(path).startsWith('rollout-') || !basename(path).endsWith('-'+session(x.session_id)+'.jsonl'))
-    throw Error('Foreign rollout')
-  const st = regular(path)
-  const fd = fs.openSync(path,fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
-  let tail
-  const start = Math.max(0,st.size-256*1024)
-  try {
-    const opened = fs.fstatSync(fd)
-    if (opened.dev!==st.dev || opened.ino!==st.ino || opened.nlink!==1) throw Error('File changed')
-    const buf = Buffer.alloc(st.size-start)
-    tail = buf.subarray(0,fs.readSync(fd,buf,0,buf.length,start))
-  } finally { fs.closeSync(fd) }
+  const {start,readStart,tail} = openVerifiedRollout(home,x,(fd,size)=>{
+    const start = Math.max(0,size-256*1024)
+    // Include the preceding byte so a newline at index 0 preserves the entire first row.
+    const readStart = Math.max(0,start-1)
+    const buf = Buffer.alloc(size-readStart)
+    const tail = buf.subarray(0,fs.readSync(fd,buf,0,buf.length,readStart))
+    rolloutHeader(start ? readHeader(fd,size,1024**2) : tail,x.session_id)
+    return {start,readStart,tail}
+  },'rollout-')
   const result = {}
   let pos = start ? tail.indexOf(10)+1 : 0
   if (start && !pos) return result
   while (pos < tail.length) {
     const end = tail.indexOf(10,pos)
-    const offset = start+pos
+    const offset = readStart+pos
     const raw = tail.subarray(pos,end<0 ? tail.length : end)
     pos = end<0 ? tail.length : end+1
     let row

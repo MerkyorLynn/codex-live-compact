@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.5] - 2026-12-27
+
+- Kept work authorization aligned with the protected tail after emergency unlocks. Layer 2 notices now show contiguous groups as `A..B` in map order.
+- Restored same-turn recall and usage tracking for resumed rollouts in `sessions/` and `archived_sessions/`, including Windows verbatim paths during PreTurn auto-compaction.
+- 紧急解锁后，工作组授权随保护边界同步更新。Layer 2 提示按 `map` 顺序将连续组显示为 `A..B`。
+- 从 `sessions/` 或 `archived_sessions/` 恢复会话时，支持 PreTurn 自动压缩后同轮注入目录并读取用量，兼容 Windows 扩展长度路径。
+
 ## [0.2.4] - 2026-12-27
 
 - Fixed [#3](https://github.com/MerkyorLynn/codex-live-compact/issues/3) in Windows Codex Desktop Work Mode. `PreToolUse` pairs every replacement with `permissionDecision: "allow"`. Git and project tests stay with the host unless `bypassPermissions` is explicit.

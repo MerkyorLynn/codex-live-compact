@@ -10,10 +10,209 @@ import {handle} from '../src/index.js'
 import {readTelemetry} from '../src/telemetry.js'
 import {archive} from '../src/ingress.js'
 import {policy,decide,compacted,userTurn,observeRead} from '../src/session-policy.js'
-import {computeFixedCompactionCost,resolvePriceRates,resolvePricingCliff,resolveCacheWriteMultiplier,
+import {computeFixedCompactionCost,resolvePriceRates,resolvePricingCliff,resolveCacheWriteMultiplier,validateDeletionBoundary,
   SessionEstimators,resolvePreset} from '../src/penro-policy.js'
 import {readTargets,failedCalls} from '../src/penro-read-targets.js'
 import {readable,recoverBody} from '../src/penro-structure-view.js'
+
+const work=Array.from({length:18},(_,i)=>({id:'w'+i,kind:'work',tokens:1500,complete:true}))
+const prompt={id:'u',kind:'user',tokens:50,complete:true}
+function checkTail(d,firstProtected) {
+  const {completedNodes,activeWorkNodes}=d.inventory
+  assert.equal(d.protectedTailStartId,activeWorkNodes[firstProtected]?.id)
+  const expected=[...completedNodes,...activeWorkNodes.slice(0,firstProtected)].map(n=>n.id)
+  assert.deepEqual(d.authorizedWorkIds,expected)
+  assert.deepEqual(d.authorizedIds,expected)
+  if (expected.length) assert.ok(validateDeletionBoundary(d,expected))
+  for (const node of activeWorkNodes.slice(firstProtected))
+    assert.equal(validateDeletionBoundary(d,[node.id]),false)
+}
+function unlockTail(preset) {
+  const s={window:64000,latest:63700,preset}
+  const d=decide(s,[prompt,...work.slice(0,6)])
+  assert.equal(d.emergencyTailRelaxed,true)
+  checkTail(d,5)
+  s.latest=32000
+  return JSON.parse(JSON.stringify(s))
+}
+test('emergency authorization follows the advancing tail and resets on the next user turn',()=>{
+  const s=unlockTail()
+  checkTail(decide(s,[prompt,...work.slice(0,7)]),5)
+  const advanced=decide(s,[prompt,...work])
+  assert.equal(advanced.shouldNotify,false)
+  const split=work.length-advanced.protectedCount
+  assert.ok(split>5)
+  checkTail(advanced,split)
+  assert.equal(s.policy.emergencyTailStartId,undefined)
+  userTurn(s)
+  checkTail(decide(s,[...work.slice(0,2),prompt,...work.slice(2)]),0)
+})
+test('a removed emergency marker cannot unlock the remaining tail or revive on retry',()=>{
+  const s=unlockTail()
+  checkTail(decide(s,[prompt,...work.slice(0,5)]),0)
+  assert.equal(s.policy.emergencyTailStartId,undefined)
+  checkTail(decide(s,[prompt,...work.slice(0,6)]),0)
+})
+test('a completed-work notice protects the entire active tail despite an earlier unlock',()=>{
+  const s=unlockTail()
+  s.latest=63700
+  const done={...work[0],id:'done',tokens:35000}
+  const d=decide(s,[done,prompt,...work.slice(0,6)])
+  assert.equal(d.mode,'urgent')
+  assert.deepEqual(d.candidateIds,['done'])
+  checkTail(d,0)
+  assert.equal(s.policy.emergencyTailStartId,undefined)
+})
+for (const notice of ['done','urgent']) {
+  test('completed work ('+notice+') revokes the emergency split on the next quiet step',()=>{
+    const done={...work[0],id:'done',tokens:13000}
+    let s={window:64000}
+    // Small recent deltas and pressure-dependent rent exercise the non-urgent done branch.
+    // The default session takes the urgent branch with the same completed-only selection.
+    if (notice==='done') policy(s).est.deltas=[500]
+    const rentCost=({savedTokens,usableWindow,inputTokens})=>savedTokens*usableWindow/Math.max(1,usableWindow-inputTokens)
+    for (const [count,latest,mode,split] of [[6,63700,'urgent',1],[7,63000,notice,0],[8,32000,'none',0]]) {
+      const p=policy(s)
+      if (notice==='done') p.updateConfig({...p.cfg,rentCost})
+      const d=p.decide([done,prompt,...work.slice(0,count)],latest)
+      assert.equal(d.mode,mode)
+      assert.equal(d.emergencyTailRelaxed,count===6)
+      assert.deepEqual(d.candidateIds,mode==='none' ? [] : d.authorizedWorkIds)
+      checkTail(d,split)
+      s=JSON.parse(JSON.stringify(s))
+      assert.equal(s.policy.emergencyTailStartId,split ? 'w1' : undefined)
+      assert.equal(s.policy.activeSplitUnlocked,split>0)
+    }
+  })
+}
+test('completed-only urgency keeps 13 eligible active groups locked on a persisted quiet step',()=>{
+  const done={...work[0],id:'done',tokens:13000}
+  const active=Array.from({length:20},(_,i)=>({...work[0],id:'w'+i}))
+  let s={window:64000}
+  for (const [count,latest,mode,split] of [[19,63700,'urgent',1],[20,63000,'urgent',0],[20,60500,'none',0]]) {
+    s.latest=latest
+    const d=decide(s,[done,prompt,...active.slice(0,count)])
+    assert.equal(d.mode,mode)
+    assert.equal(d.emergencyTailRelaxed,split>0)
+    assert.deepEqual(d.candidateIds,mode==='none' ? [] : split ? ['done','w0'] : ['done'])
+    if (mode==='none') assert.equal(count-d.protectedCount,13)
+    checkTail(d,split)
+    s=JSON.parse(JSON.stringify(s))
+    assert.equal(s.policy.emergencyTailStartId,split ? 'w1' : undefined)
+    assert.equal(s.policy.activeSplitUnlocked,split>0)
+  }
+})
+test('3,000 persisted policy steps match continuous decisions and keep protected work unauthorized',()=>{
+  for (const preset of ['latest','paper-v1','experimental']) {
+    let s={window:64000,preset}
+    const live=policy({...s})
+    for (let turn=0;turn<50;turn++) {
+      userTurn(s)
+      live.onUserTurn()
+      const done={...work[0],id:'done',tokens:(turn%5)*6500}
+      const prefix=done.tokens ? [done,prompt] : [prompt]
+      for (let step=0;step<20;step++) {
+        const nodes=[...prefix,...work.slice(0,6+step)]
+        s.latest=step===0 ? 63700 : step===1 && turn%2===0 ? 63000 : 32000
+        const d=decide(s,nodes)
+        assert.deepEqual(d,live.decide(nodes,s.latest))
+        const split=d.authorizedWorkIds.length-d.inventory.completedNodes.length
+        checkTail(d,split)
+        s=JSON.parse(JSON.stringify(s))
+        if (split===0) assert.equal(s.policy.emergencyTailStartId,undefined)
+      }
+    }
+  }
+})
+test('fold-only decisions and their latch protect all active work after emergency unlock',()=>{
+  const s=unlockTail()
+  const summaries=['s0','s1'].map(id=>({id,kind:'summary',tokens:40000,complete:true}))
+  for (const [latest,mode] of [[63700,'fold'],[32000,'none']]) {
+    s.latest=latest
+    const d=decide(s,[...summaries,prompt,...work.slice(0,6)])
+    assert.equal(d.mode,mode)
+    assert.equal(d.foldOnlyAuthorized,true)
+    assert.equal(s.policy.emergencyTailStartId,undefined)
+    assert.equal(d.protectedTailStartId,'w0')
+    assert.deepEqual(d.authorizedWorkIds,[])
+    assert.deepEqual(d.authorizedIds,['s0','s1'])
+  }
+})
+
+for (const preset of ['latest','paper-v1','experimental']) {
+  test('a revision 2 emergency unlock survives JSON reload ('+preset+')',()=>{
+    const s=unlockTail(preset)
+    assert.equal(s.policy.policyRev,2)
+    const quiet=decide(s,[prompt,...work.slice(0,7)])
+    assert.equal(quiet.mode,'none')
+    checkTail(quiet,5)
+    assert.equal(s.policy.activeSplitUnlocked,true)
+    assert.equal(s.policy.emergencyTailStartId,'w5')
+  })
+
+  test('a completed summary fold revokes the emergency split across reloads ('+preset+')',()=>{
+    const summaries=['s0','s1'].map(id=>({id,kind:'summary',tokens:8000,complete:true}))
+    const active=Array.from({length:20},(_,i)=>({...work[0],id:'w'+i}))
+    let s={window:64000,preset,latest:63700}
+    const urgent=decide(s,[...summaries,prompt,...active.slice(0,18)])
+    assert.equal(urgent.mode,'urgent')
+    assert.equal(urgent.emergencyTailRelaxed,true)
+    checkTail(urgent,9)
+    s=JSON.parse(JSON.stringify(s))
+    assert.equal(s.policy.activeSplitUnlocked,true)
+    assert.equal(s.policy.emergencyTailStartId,'w9')
+
+    s.latest=62000
+    const fold=decide(s,[...summaries,prompt,...active.slice(0,19)])
+    assert.equal(fold.mode,'fold')
+    assert.equal(fold.foldOnlyAuthorized,true)
+    assert.deepEqual(fold.authorizedIds,['s0','s1'])
+    assert.deepEqual(fold.authorizedWorkIds,[])
+    assert.equal(fold.protectedTailStartId,'w0')
+    s=JSON.parse(JSON.stringify(s))
+    assert.equal(s.policy.foldOnlyLatch,true)
+    assert.equal(s.policy.activeSplitUnlocked,false)
+    assert.equal(s.policy.emergencyTailStartId,undefined)
+
+    function checkFoldedTail(saved) {
+      const restored=JSON.parse(JSON.stringify(saved))
+      restored.latest=46500
+      const quiet=decide(restored,[{...summaries[0],id:'folded',tokens:500},prompt,...active])
+      assert.equal(quiet.mode,'none')
+      assert.equal(active.length-quiet.protectedCount,13)
+      assert.equal(validateDeletionBoundary(quiet,['w9']),false)
+      checkTail(quiet,0)
+      assert.equal(restored.policy.policyRev,2)
+      assert.equal(restored.policy.foldOnlyLatch,false)
+      assert.equal(restored.policy.activeSplitUnlocked,false)
+      assert.equal(restored.policy.emergencyTailStartId,undefined)
+    }
+
+    // Even a marked, latched snapshot must revoke the unlock before the summaries disappear.
+    const latched=JSON.parse(JSON.stringify(s))
+    Object.assign(latched.policy,{activeSplitUnlocked:true,emergencyTailStartId:'w9'})
+    checkFoldedTail(latched)
+
+    // Upgrade before completion, then finish the fold under the new policy.
+    const legacy=JSON.parse(JSON.stringify(latched))
+    delete legacy.policy.policyRev
+    for (const saved of [s,legacy]) {
+      compacted(saved,{kind:'fold',pool:'fold',removedTokens:16000,summaryTokens:500,removedSummaryCount:2})
+      assert.equal(saved.policy.foldOnlyLatch,false)
+      assert.equal(saved.policy.activeSplitUnlocked,false)
+      assert.equal(saved.policy.emergencyTailStartId,undefined)
+      checkFoldedTail(saved)
+    }
+
+    // v0.2.4 already completed the fold. There is no second compacted() callback.
+    const completed=JSON.parse(JSON.stringify(s))
+    delete completed.policy.policyRev
+    Object.assign(completed.policy,{foldOnlyLatch:false,activeSplitUnlocked:true,emergencyTailStartId:'w9',justCompacted:true})
+    checkFoldedTail(completed)
+    completed.policy.policyRev=1
+    checkFoldedTail(completed)
+  })
+}
 
 test('rollout tail, incomplete records, once-only provider sample on all three hook paths',t=>{
   const home=temp(t)
