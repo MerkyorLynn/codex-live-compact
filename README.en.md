@@ -14,21 +14,21 @@ Use `live_compact_context {"action":"stats"}` to inspect `lastPreToolUse` and `l
 
 **New in v0.2.2** · Fixed two Windows Codex CLI/Desktop P0 issues: compute plugin trust fingerprints with platform-native path separators (`\` on Windows, fixing `modified` status across all 7 hooks) and launch Windows hooks via PowerShell `& '...'` call-operator syntax (fixing `UnexpectedToken` exit code 1). Also added `codex.cmd` detection fallback, per-check `doctor` error isolation, PowerShell `CLIXML` suppression, and `lastHookError` telemetry in `stats`. Windows users should re-run `install` after upgrading.
 
-## Latest Benchmarks (GPT-6.3-Astra xhigh Paired · Paper §4.2 306 Turns · 26 FE+BE Tasks)
+## Latest Benchmark (`v0.2.2` · GPT-6.3-Astra xhigh Native 275K Paper §4.2 · 306 Turns)
 
-`codex-cli 0.180.0-alpha.5.1` · `gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` same-window paired runs:
+`codex-cli 0.180.0-alpha.5.1` · `gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` · `arXiv:2612.27532` Table 3 · Native `275K` (`258.4K` usable window) same-window paired runs (`v0.2.2 → v0.2.5` only fixed Windows path/hook compatibility; core compression policy is unchanged):
 
-- **Paper §4.2 Benchmark (`v0.2.2` · `arXiv:2612.27532` Table 3 · Native 275K / 258.4K usable window · 306/306 completed)**:
-  - **React-8 (8-stage continuous full-stack migration · 16 stages)**: Mean continuous score **`78.11% → 88.64% (+10.53 pp)`** (holding S4 `+23.4pp`, S6 `+24.0pp`, and S7 `+54.9pp` after native compactions), total input **`95.90M → 83.02M (-13.42%, saving 12.87M tokens)`**, uncached **`956.4K → 894.9K (-6.44%)`**, and **`192.6s` faster** than stock.
-  - **LongDS-145 (4 projects × 145 continuous turns · `GLM-5.3 Flash` `temp=0` 290/290 judged)**: **`109/145 (75.17%)`** vs stock `112/145 (77.24%)` (`football 36/42` and `movies 24/34` tied; within single-run variance). Across all 306 turns/stages, total input drops **`-5.53%` (`-8.80M` tokens)** at **`98.91%`** KV hit (stock `98.98%`, zero prefix regression).
-- **Frontend + Backend (`v0.2.1` · 26 tasks · 667 checks · 52 same-window paired runs)**: Full-pass tasks **`19/26 → 21/26 (+2)`**, rubric checks **`655 → 659/667` (task mean `97.56% → 98.50%, +0.94 pp`**; Backend `6/6 · 276/276` 100%, Frontend `13 → 15/20`), reducing total input **`-18.05%` (`109.38M → 89.63M`)**, **uncached billed input `-47.19%` (`3,294.9K → 1,740.1K`, Backend `-66.60%`)**, peak request input **`-44.14%` (`250.8K → 140.1K`)**, raising KV cache hit on **both** suites (**`96.99% → 98.06%, +1.07 pp`**), and eliminating native compactions (**`6 → 0`**).
+- **React-8 (8-stage continuous full-stack migration · 16 stages)**: Mean continuous score **`78.11% → 88.64% (+10.53 pp)`** (holding S4 `+23.4pp`, S6 `+24.0pp`, and S7 `+54.9pp` after native compactions), total input **`95.90M → 83.02M (-13.42%, saving 12.87M tokens)`**, uncached **`956.4K → 894.9K (-6.44%)`**, and **`192.6s` faster** than stock.
+- **LongDS-145 (4 projects × 145 continuous turns · `GLM-5.3 Flash` `temp=0` 290/290 judged)**: **`109/145 (75.17%)`** vs stock `112/145 (77.24%)` (`football 36/42` and `movies 24/34` tied; within single-run variance). Across all 306 turns/stages, total input drops **`-5.53%` (`-8.80M` tokens)** at **`98.91%`** KV hit (stock `98.98%`, zero prefix regression).
 
 ![Codex Live Compact v0.2.2 Native 275K Paper §4.2 Benchmark](docs/benchmark/charts/benchmark-codex-v022-paper-275k.png)
 
-![Codex Live Compact v0.2.1 Frontend + Backend 26-Task Paired Benchmark](docs/benchmark/charts/benchmark-codex-v021-fe-be.png)
-
 <details>
-<summary>Previous Release Benchmark Chart (v0.2.1 Paper §4.1 206 Turns: 76→82/103 +5.83pp, uncached −13.99%, 360s faster)</summary>
+<summary>Previous Release Benchmark Charts (v0.2.1 FE+BE 26 Tasks: uncached −47.19%, peak −44.14%, 0 native &amp; v0.2.1 Paper §4.1 206 Turns: 76→82/103)</summary>
+
+- **Frontend + Backend (`v0.2.1` · 26 tasks · 667 checks · 52 same-window paired runs)**: Full-pass tasks **`19/26 → 21/26 (+2)`**, rubric checks **`655 → 659/667` (task mean `97.56% → 98.50%, +0.94 pp`**; Backend `6/6 · 276/276` 100%, Frontend `13 → 15/20`), reducing total input **`-18.05%` (`109.38M → 89.63M`)**, **uncached billed input `-47.19%` (`3,294.9K → 1,740.1K`, Backend `-66.60%`)**, peak request input **`-44.14%` (`250.8K → 140.1K`)**, raising KV cache hit on **both** suites (**`96.99% → 98.06%, +1.07 pp`**), and eliminating native compactions (**`6 → 0`**).
+
+![Codex Live Compact v0.2.1 Frontend + Backend 26-Task Paired Benchmark](docs/benchmark/charts/benchmark-codex-v021-fe-be.png)
 
 ![Codex Live Compact v0.2.1 Paper-Aligned SWE + LongDS Benchmark](docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png)
 
