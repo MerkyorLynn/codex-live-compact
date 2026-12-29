@@ -577,8 +577,11 @@ for (const reader of ['PreCompact','readTelemetry']) {
         ].map(row=>JSON.stringify(row)).join('\n')+'\n')
       }
       assert.equal(readTelemetry(home,req).usage.input_tokens,12345)
-      const canonical=fs.realpathSync.native, open=fs.openSync
-      let swapped=false,fd
+      // Let the error handler read an existing diagnostic after closing the rollout.
+      if (reader==='PreCompact') fs.writeFileSync(join(home,'.live-compact-diagnostics.json'),'[]')
+      const canonical=fs.realpathSync.native, open=fs.openSync, close=fs.closeSync
+      const isRollout=path=>samePath(path,file) || samePath(path,join(outside,'12',name))
+      let swapped=false,fd,closed=false
       t.mock.method(fs.realpathSync,'native',(path,...args)=>{
         const result=canonical(path,...args)
         if (!swapped && samePath(result,file)) {
@@ -593,19 +596,33 @@ for (const reader of ['PreCompact','readTelemetry']) {
         return result
       })
       t.mock.method(fs,'openSync',(path,flags,...args)=>{
-        if (samePath(path,file)) {
+        if (isRollout(path)) {
+          assert.equal(fd,undefined,'rollout reopened')
           assert.equal(flags,fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
           fd=open(path,flags,...args)
           return fd
         }
         return open(path,flags,...args)
       })
-      const reads=['readFileSync','readSync'].map(method=>t.mock.method(fs,method))
+      // ACL checks and diagnostics can use the same fd before open or after close.
+      t.mock.method(fs,'closeSync',current=>{
+        close(current)
+        if (current===fd) closed=true
+      })
+      const reads=[]
+      for (const method of ['readFileSync','readSync']) {
+        const original=fs[method]
+        t.mock.method(fs,method,(target,...args)=>{
+          if (typeof target==='number' ? target===fd && !closed : isRollout(target)) reads.push(method)
+          return original(target,...args)
+        })
+      }
       const read=reader==='PreCompact' ? handle : readTelemetry
       assert.throws(()=>read(home,req),/File changed|Foreign rollout/)
       assert.ok(swapped)
+      assert.ok(closed)
       assert.throws(()=>fs.fstatSync(fd),{code:'EBADF'})
-      for (const fn of reads) assert.ok(!fn.mock.calls.some(call=>call.arguments[0]===fd))
+      assert.deepEqual(reads,[])
       assert.equal(state(home,'aa').pending,undefined)
       assert.deepEqual(vault(home,'aa').list(),[])
     })

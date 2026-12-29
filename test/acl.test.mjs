@@ -383,12 +383,14 @@ test('doctor distinguishes a working installation from observed dispatch and ign
 
 test('diagnostic readback drops foreign fields, reviews stay byte-identical, purge removes the fallback',t=>{
   const home=existing(t)
+  // PreToolUse secures state, but read-only stats also checks shadow.
+  if (process.platform==='win32') nativeCheckAcl(join(home,'live-compact','shadow'),{write:true})
   const file=join(home,'.live-compact-diagnostics.json')
   handle(home,{...pre,cwd:home})
   const [row]=JSON.parse(fs.readFileSync(file))
   const secret='private-command'
-  const dirty=JSON.stringify([{...row,lastObservedEvent:secret,lastObservedAt:home,extra:secret,
-    lastSanitizedError:{category:secret,stage:id,code:home}}])
+  const dirty=Buffer.from(JSON.stringify([{...row,lastObservedEvent:secret,lastObservedAt:home,extra:secret,
+    lastSanitizedError:{category:secret,stage:id,code:home}}]))
   fs.writeFileSync(file,dirty)
   const info=lifecycle(home,id)
   assert.equal(info.lastObservedEvent,null)
@@ -396,8 +398,9 @@ test('diagnostic readback drops foreign fields, reviews stay byte-identical, pur
   assert.deepEqual(info.lastSanitizedError,{category:'runtime',stage:'unknown',code:'EUNKNOWN'})
   assert.ok(!JSON.stringify(info).includes(secret))
   handle(home,{...pre,cwd:home,review_only:true})
+  assert.deepEqual(fs.readFileSync(file),dirty)
   context(home,id,{action:'stats'})
-  assert.equal(fs.readFileSync(file,'utf8'),dirty)
+  assert.deepEqual(fs.readFileSync(file),dirty)
   manage(home,{remove:true,purge:true})
   assert.ok(!fs.existsSync(file))
 })
