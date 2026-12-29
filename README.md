@@ -1,4 +1,4 @@
-# Codex Live Compact v0.2.5
+# Codex Live Compact v0.2.6
 
 <p align="center">
   <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
@@ -6,11 +6,17 @@
 
 [English](README.en.md) · Penro Loop v1.2.0 · Node.js 20+ · 零第三方运行时依赖
 
-官方 ChatGPT OAuth 登录使用默认的 **Layer 1**。插件通过 Codex CLI 或 Desktop 的原生钩子和 MCP 运行，不启动监听，不改登录与路由。**Layer 2** 只供另行配置的 API Key 提供商选择启用。请勿将订阅会话指向代理。
+**v0.2.6 更新 · [#4](https://github.com/MerkyorLynn/codex-live-compact/issues/4) 和 [#5](https://github.com/MerkyorLynn/codex-live-compact/issues/5)** · Windows 检查已有私有目录时不再请求 `WRITE_DAC`，会话统计改为只读。本版还修复了信号退出时丢失输出、JSON 精度、多模态转发、长行回读和用量重复采样问题。升级后请重新运行 `codex-live-compact install`。
 
-**v0.2.4 更新 · [#3](https://github.com/MerkyorLynn/codex-live-compact/issues/3)** · 修复 Windows Codex Desktop Work Mode 下读取大文件却没有归档的问题。现在 `PreToolUse` 仅在返回 `permissionDecision: "allow"` 时改写输入。兼容 `Bash` 的 `command` 和原始 `exec_command`、`tools.exec_command`、`shell_command` 的 `cmd` 或 `command`。升级后请重新执行 `codex-live-compact install`。
+### 哪些会话支持自动归档
 
-用 `live_compact_context {"action":"stats"}` 查看最近一次实际钩子判断 `lastPreToolUse` 和最近一次错误 `lastHookError`（如有）。判断记录只保留时间、已知工具名与参数键、权限模式、改写结果和原因，不保存参数值、路径、凭据或会话 ID。`rewritten` 表示钩子已返回改写，实际归档请核对 `archivedOutputs` 和 `rawBytes`。连续查询 `stats` 会显示查询前的判断。只读复核（`review_only`）不会更新记录。
+- **本地编排**的独立 Codex CLI 和 Codex Desktop 在插件启用且受信任时支持完整的 Layer 1（命令钩子和 MCP），可以包装符合条件的命令并归档输出。Layer 1 支持官方 ChatGPT OAuth 登录，不启动监听，不改登录和路由。
+- **云端编排的 ChatGPT Desktop Work Mode**（包括 Windows）即使在连接的电脑上执行工具，也不会分发本插件的本地 `type: "command"` 钩子。[OpenAI 官方 Hooks 文档](https://learn.chatgpt.com/docs/hooks#hooks-with-cloud-orchestration)说明，云端编排仅在符合条件的托管工作区支持 Global MCP Hooks。已连接本插件的 MCP 工具时，仍可用 `stats` 查看统计，用 `read` 和 `find` 回读可访问的现有档案。仅连接 MCP 无法启用命令自动归档。
+- **Layer 2** 是可选的本机回环代理，供单独配置的 API Key 提供商使用。请勿将订阅会话指向代理。
+
+运行 `codex-live-compact doctor --json`。在 `host` 中，`installed` 检查本地插件包，`mcpConnected` 表示 doctor 自行发起的握手结果，`hooksRegistered` 检查本地注册及信任配置。只有 `lastObservedDispatch` 反映当前版本是否在此 Codex 主目录实际收到过钩子事件。本地自检通过时，分发仍可能是 `unverified`。无法检查的项目标为 `unknown`。
+
+用 `live_compact_context {"action":"stats"}` 查看会话的 `lastPreToolUse`、`lastHookError` 和 `lifecycle`。分别核对改写返回 `rewriteReturned`、执行器启动 `runnerStarted` 和归档提交 `archiveCommitted`，再查看 `archivedOutputs` 与 `rawBytes`。连续查询保留查询前的判断。只读复核（`review_only`）不会写入。独立诊断文件 `$CODEX_HOME/.live-compact-diagnostics.json` 最多保留 64 个会话的散列键、插件版本、事件名、时间、状态标记和脱敏的错误类别、阶段与代码，不记录命令、路径、凭据或原始会话 ID。诊断写入失败不会影响命令。若档案权限无法验证，可通过 `doctor` 查看 `lifecycle.lastSanitizedError`。
 
 **v0.2.2 更新** · 修复 Windows Codex CLI/Desktop 下两项关键兼容性问题：按平台原生路径分隔符计算插件内容摘要（解决 7 个钩子误报 `modified`）并改用 PowerShell 调用运算符 `& '...'` 启动钩子（解决 `UnexpectedToken` 退出码 1）；同时增强 Windows `codex.cmd` 探测、`doctor` 分项报错隔离、抑制 PowerShell `CLIXML` 噪音，并在 `stats` 中暴露最近一次钩子错误（`lastHookError`）。Windows 用户升级后请重新执行 `install`。
 
@@ -86,6 +92,8 @@ node bin/codex-live-compact.js proxy --port 0 --upstream https://api.openai.com/
 
 启动前可设置 `CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD`。默认 `auto` 扫描完整请求，锁定从开头到最后一个带签名、加密或已遮蔽的推理标记的分组。跨越该边界的调用与结果整组锁定。只有边界之后的安全分组可替换或生成预览。`on` 锁定整个请求，已有投影也会跳过。`off` 可选择含签名片段，可能导致上游签名校验失败。始终保留系统指令与当前用户请求，工具调用及结果只能整组处理。提示只发往上游，连续两次被拒绝或忽略后暂停。
 
+响应策略提示时，使用 `"source":"policy"` 和提示中列出的分组 ID，每段范围都必须获得当前提示授权。显式指定 `"source":"manual"` 可独立选择可编辑分组，锁定分组仍受保护。省略来源时优先遵守当前提示，未收到提示时沿用手动编辑方式。
+
 ## 会话控制
 
 ```sh
@@ -129,7 +137,8 @@ node bin/codex-live-compact.js stats --session ID
 - `recallHits` 记录成功取回正文的调用次数。策略反馈对每个来源每轮只计一次，每轮最多 256 个来源。目录读取、空结果和失败查询均不计入。
 - 窗口压力采用提供商用量。控制器计算前缀缓存失效、写入溢价、阶梯价格、复用和回读成本。`src/penro-rates.js` 中的参考价格和系列估值用于决策。没有精确计数时，可见文本与入口节省按每四字节一个 token 估算，未扣除回读、提示和模型请求成本。
 - 默认权限下，Windows 仅包装 `cat`、`Get-Content`、`gc`、`type` 对单个本地普通文件的字面量读取，例如 `cat probe.txt`。文件须超过当前阈值且不超过 256 MiB。带选项、管道、表达式、通配符、UNC 或备用数据流的命令交回宿主。Windows PowerShell 对这些读取默认使用 UTF-8。macOS 和 Linux 沿用已配置的 shell，允许受限的只读管道。
-- Git 和项目测试命令保留宿主审批流程。仅显式 `bypassPermissions` 放宽至一般前台命令。TTY 和后台任务保留原路径。前台进程退出后管道最多再等待 200 毫秒，更晚的输出可能丢失。
+- Git 和项目测试命令保留宿主审批流程。仅显式 `bypassPermissions` 放宽至一般前台命令。TTY 和后台任务保留原路径。执行器默认继承标准输入并缓冲输出，供 Layer 1 判断是否归档。设置 `CODEX_LIVE_COMPACT_STDIN_IGNORE=1` 可立即返回 EOF，设置 `CODEX_LIVE_COMPACT_STREAM_AFTER_MS=1000` 可在一秒后开始流式输出。进入流式输出或取消后，该命令不再归档。
+- `CODEX_LIVE_COMPACT_CLOSE_GRACE_MS` 控制前台进程退出后等待继承管道的时长，默认 600 毫秒。到期时再读取最多 256 KiB 已到达的数据，更晚的后台输出可能丢失。退出或向执行器自身重发信号前会等待输出队列排空。下游阻塞超过五秒的安全时限时，剩余输出可能丢失。
 - PreCompact 在可用时保存原始快照。PostCompact 将目录和最近的检查点留给下次会话启动或提交提示。`$CODEX_HOME/live-compact/shadow` 下档案与临时代理快照共享 256 MiB，按最近访问顺序轮换。会话状态、摘要和档案为私有明文，读取档案时校验 SHA-256。回读会把所选内容发送给模型。日志和摘要均应视为不可信数据。
 
 ## 回读示例
@@ -145,7 +154,7 @@ node bin/codex-live-compact.js stats --session ID
 {"action":"stats"}
 ```
 
-行号从 1 开始且包含两端，offset 从 0 开始。`read` 默认返回 120 行，最多 400 行，每次正文上限为 24,000 个字符。长行通过 nextLine 和 nextColumn 续读，下一次指定对应行及 column。query 默认为子串，支持 /表达式/i 或 regex=true。find 搜索当前会话以及能从原生会话元数据确认的父档案。
+行号从 1 开始且包含两端，offset 从 0 开始。`read` 默认返回 120 行，最多 400 行，每次正文上限为 24,000 个字符。长行通过 nextLine 和 nextColumn 续读，下一次指定对应行及 column。列号按 UTF-16 代码单元从 0 计数。长行查询会额外返回以 `matchColumn` 为中心的 `hit` 片段，不影响顺序分页。`find` 的结果也包含命中列号。query 默认为子串，支持 /表达式/i 或 regex=true。find 搜索当前会话以及能从原生会话元数据确认的父档案。
 
 <details>
 <summary>历史版本基准归档 · v0.2.0（前后端 / 论文 §4.1 / 论文 Table 3 1M）与 v0.1.0</summary>

@@ -2,6 +2,7 @@ import { digest, state, vault, targetId } from './shadow.js'
 import { tokens, preview } from './preview.js'
 import { readable } from './penro-structure-view.js'
 import { compacted, decide, observeRead, userTurn, proxyActive } from './session-policy.js'
+import { validateDeletionBoundary } from './penro-policy.js'
 import { archiveOutput } from './ingress.js'
 import { directoryText } from './bridge.js'
 import { targetedRead } from './commands.js'
@@ -22,7 +23,8 @@ function signed(m) {
       m.redacted_thinking!=null || (m.type==='reasoning' && (m.encrypted!=null || m.encryptedContent!=null))) return true
   const blocks = m.source?.replayState?.blocks
   return (Array.isArray(blocks) && blocks.some(signed)) ||
-    (Array.isArray(m.content) && m.content.some(signed))
+    (Array.isArray(m.content) && m.content.some(signed)) ||
+    (Array.isArray(m.output) && m.output.some(signed))
 }
 const instructions = m => ['system','developer'].includes(m.role)
 
@@ -100,7 +102,7 @@ function shellRead(call,m,value) {
   const cmd = args?.command ?? args?.cmd
   return typeof cmd==='string' && targetedRead(cmd)
 }
-function ingress(home,id,s,g,learn,protectedPrefix) {
+function ingress(home,id,s,g,learn,protectedPrefix,changes,rawOutput) {
   if (g.locked) return
   const lookup = new Map(g.items.flatMap(calls).map(c=>[c.id,c]))
   if (!lookup.size) return
@@ -118,17 +120,26 @@ function ingress(home,id,s,g,learn,protectedPrefix) {
         (call.name==='exec' && typeof call.args==='string' && call.args.includes('live_compact_context'))) return m
     const field = m.role==='tool' ? 'content' : 'output'
     const value = m[field]
-    if (value==null) return m
-    const text = typeof value==='string' ? value : JSON.stringify(value)
+    // Block arrays are a protocol type. Never turn files, images or their
+    // neighboring text into a scalar preview.
+    if (value==null || Array.isArray(value)) return m
+    const replace = sample => {
+      const item = {...m,[field]:sample}
+      changes?.set(item,{original:m,field})
+      return item
+    }
+    const raw = typeof value==='object' ? rawOutput?.(m,field) : undefined
+    const text = typeof value==='string' ? value : raw ?? JSON.stringify(value)
     if (text.includes('[shadow:')) return m
-    const key = digest(g.id+'\n'+call.id)
     const bytes = Buffer.from(text)
+    // Parsed objects can be identical even when their number lexemes differ.
+    const key = digest(g.id+'\n'+call.id+(raw===undefined ? '' : '\n'+digest(bytes)))
     const target = s.wire?.[key]
     if (target) {
       const sample = preview(text,target,bytes.length)
       const v = vault(home,id)
       if (!v.has(target)) v.put(target,bytes,{inline:Buffer.byteLength(sample),mcp:true,wire:true})
-      return {...m,[field]:sample}
+      return replace(sample)
     }
     if (s.frozen) return m
     const pureRead = !failed && shellRead(call,m,value)
@@ -137,7 +148,7 @@ function ingress(home,id,s,g,learn,protectedPrefix) {
     if (!stored) return m
     s.wire ??= {}
     s.wire[key] = stored.target
-    return {...m,[field]:stored.sample}
+    return replace(stored.sample)
   })
   g.tokens = size(g.items)
 }
@@ -160,7 +171,7 @@ function eligibleRuns(meta,ids) {
 }
 
 const describe = ({id,kind,tokens,locked,active})=>({id,kind,tokens,locked,active,complete:!locked})
-export function project(home,id,format,items,{instance,request,guard='auto',model,window}) {
+export function project(home,id,format,items,{instance,request,guard='auto',model,window,changes,rawOutput}) {
   const {groups,protectedPrefix} = groupWire(items,format,guard)
   const raw = new Map(groups.map(g=>[g.id,g.items]))
   let result, obsolete
@@ -179,7 +190,7 @@ export function project(home,id,format,items,{instance,request,guard='auto',mode
     if (typeof model==='string' && model.length<=256) s.model = model
     if (Number.isSafeInteger(window) && window>0) s.window = window
     const seen = new Set(previous?.nodes.map(n=>n.id))
-    for (const g of nodes) ingress(home,id,s,g,!s.frozen && !seen.has(g.id),protectedPrefix)
+    for (const g of nodes) ingress(home,id,s,g,!s.frozen && !seen.has(g.id),protectedPrefix,changes,rawOutput)
     const outgoing = nodes.flatMap(g=>g.items)
     const meta = nodes.map(describe)
     const fingerprint = digest(JSON.stringify(meta))
@@ -197,6 +208,8 @@ export function project(home,id,format,items,{instance,request,guard='auto',mode
       v.put(snapshot,JSON.stringify(body),{transient:true})
     }
     s.proxy = {pid:process.pid,instance,request,format,guard,protectedPrefix,turn,nodes:meta,fingerprint,snapshot}
+    if (previous?.fingerprint===fingerprint && previous.authorization)
+      s.proxy.authorization = previous.authorization
     if (eligible && previous?.fingerprint!==fingerprint) {
       const d = decide(s,meta)
       if (s.outstanding) {
@@ -204,8 +217,10 @@ export function project(home,id,format,items,{instance,request,guard='auto',mode
         delete s.outstanding
       }
       if (d.shouldNotify && !(s.strikes>=2)) {
+        const {mode,authorizedIds,authorizedSummaryIds,authorizedWorkIds,foldOnlyAuthorized} = d
+        s.proxy.authorization = {mode,authorizedIds,authorizedSummaryIds,authorizedWorkIds,foldOnlyAuthorized}
         const notice = '<live_compact_notice>'+d.notice+
-          ' Use live_compact_context replace with changes [{start_id,text}]. Put each ID or A..B in start_id. '+
+          ' Use live_compact_context replace with source="policy" and changes [{start_id,text}]. Put each ID or A..B in start_id. '+
           eligibleRuns(meta,d.authorizedIds)+'</live_compact_notice>'
         outgoing.push({role:'user',content:notice})
         s.outstanding = fingerprint
@@ -279,10 +294,23 @@ export function replaceRanges(home,id,s,args) {
   const {nodes,snapshot,guard} = s.proxy
   if (guard==='on') throw Error('Append-only guard active')
   const edits = ranges(nodes,args,s.preset || 'latest')
+  if (args.source!==undefined && !['manual','policy'].includes(args.source)) throw Error('Invalid edit source')
+  // Calls without a notice retain the original manual map-edit API. A
+  // pending notice stays scoped to this map even after a failed retry.
+  const selected = edits.flatMap(e=>e.selected)
+  const decision = s.proxy.authorization
+  if (args.source==='policy' || (args.source!=='manual' && (decision || s.outstanding))) {
+    const allowed = new Set(decision?.authorizedIds)
+    // Splitting a deletion across ranges must not conceal a gap in either
+    // the authorized work sequence or the authorized summary sequence.
+    const ids = selected.map(g=>g.id)
+    if (!decision || !ids.every(id=>allowed.has(id)) || !validateDeletionBoundary(decision,ids))
+      throw Object.assign(Error('Policy boundary. Use consecutive authorized groups from the current notice.'),
+        {appliedToHistory:false})
+  }
   if (!snapshot) throw Error('Snapshot unavailable. Refresh map after the next request.')
   const v = vault(home,id)
   const source = JSON.parse(v.get(snapshot).body)
-  const selected = edits.flatMap(e=>e.selected)
   const summaries = selected.filter(g=>g.kind==='summary')
   const replacements = edits.map(e=>({
     ids:e.selected.map(g=>g.id),target:targetId('fold'),text:e.text,
@@ -309,6 +337,7 @@ export function replaceRanges(home,id,s,args) {
   v.put(newSnapshot,JSON.stringify(kept),{transient:true})
   s.proxy.snapshot = newSnapshot
   s.proxy.nodes = next.map(describe)
+  delete s.proxy.authorization
   delete s.proxy.fingerprint
   s.edits ??= []
   s.edits.push(...replacements)

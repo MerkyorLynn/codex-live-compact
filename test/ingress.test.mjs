@@ -31,11 +31,16 @@ test('Issue #3 CLI hook to native runner to MCP stats retains all 1024 lines',t=
   const v=vault(home,id), [{target}]=v.list(), raw=v.get(target).body
   assert.equal(raw.toString().replaceAll('\r\n','\n'),data)
   const inspect={...event,tool_name:'mcp__live_compact__live_compact_context',tool_input:{action:'stats'}}
+  const sessionFile=join(home,'live-compact','state',id+'.json')
+  const diagnostics=join(home,'.live-compact-diagnostics.json')
+  const before=fs.readFileSync(sessionFile)
+  const lifecycle=fs.readFileSync(diagnostics)
   for (let i=0;i<2;i++) {
     const query=spawnSync(process.execPath,['src/index.js',home],{input:JSON.stringify(inspect),encoding:'utf8'})
     assert.equal(query.status,0,query.stderr)
     assert.deepEqual(JSON.parse(query.stdout),{})
-    assert.equal(state(home,id).lastPreToolUse.toolName,inspect.tool_name)
+    assert.deepEqual(fs.readFileSync(sessionFile),before)
+    assert.deepEqual(fs.readFileSync(diagnostics),lifecycle)
   }
   const input=JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'live_compact_context',
     arguments:{action:'stats'},_meta:{threadId:id}}})+'\n'
@@ -43,6 +48,10 @@ test('Issue #3 CLI hook to native runner to MCP stats retains all 1024 lines',t=
   assert.equal(mcp.status,0,mcp.stderr)
   const stats=JSON.parse(JSON.parse(mcp.stdout).result.content[0].text)
   assert.equal(stats.mode,'append-only-hook')
+  assert.equal(stats.lifecycle.rewriteReturned,true)
+  assert.equal(stats.lifecycle.runnerStarted,true)
+  assert.equal(stats.lifecycle.archiveCommitted,true)
+  assert.equal(stats.lifecycle.lastSanitizedError,null)
   assert.equal(stats.archivedOutputs,1)
   assert.equal(stats.retained,1)
   assert.equal(stats.rawBytes,raw.length)

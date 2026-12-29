@@ -132,3 +132,14 @@ test('Windows hook commands, quote-safe PowerShell execution and ACL-independent
     assert.equal(spawnSync(exe,shellCommand('exit 17',true)[1]).status,17)
   }
 })
+
+test('Windows bypassPermissions probes the literal backslash path before POSIX parsing',t=>{
+  const cwd=temp(t)
+  writeFileSync(join(cwd,'probe.txt'),'x'.repeat(65536))
+  writeFileSync(join(cwd,'.probe.txt'),'tiny')
+  const wrap=command=>rewrite(cwd,{session_id:'probe',cwd,permission_mode:'bypassPermissions',
+    tool_name:'Bash',tool_input:{command}}, {},true)
+  assert.equal(wrap('cat .\\probe.txt')?.permissionDecision,'allow')
+  assert.equal(wrap('cat .probe.txt'),undefined)
+  assert.equal(wrap('Get-Content .\\.probe.txt'),undefined)
+})

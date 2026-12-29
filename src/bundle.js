@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { join, sep } from 'node:path'
 import { digest, readFile } from './shadow.js'
+import { version, events } from './diagnostics.js'
 
 const source = fileURLToPath(new URL('../', import.meta.url))
 export const name = 'live-compact', pluginId = name+'@'+name
-export const version = '0.2.5'
-export const events = ['SessionStart','UserPromptSubmit','PreToolUse','PostToolUse','PostModelRequest','PreCompact','PostCompact']
+export { version, events }
 export const paths = home => {
   const base = join(home,name)
   const market = join(base,'marketplace')
@@ -48,8 +48,8 @@ export function bundle(home, { platform = process.platform, pathSep = platform =
   const files = new Map()
   for (const key of [manifest,'.mcp.json','skills/live-compact/SKILL.md','assets/logo.svg','assets/composer-icon.svg'])
     files.set(key,readFile(join(source,'plugins',name,key)))
-  for (const key of ['shadow','bridge','context','mcp-server','index','shell-runner','ingress','penro-policy',
-      'commands','session-policy','telemetry','preview','penro-estimators','penro-presets',
+  for (const key of ['shadow','windows-acl','diagnostics','bridge','context','mcp-server','index','shell-runner','ingress','penro-policy',
+      'commands','session-policy','telemetry','json-spans','preview','penro-estimators','penro-presets',
       'penro-rates','penro-read-targets','penro-structure-view','projection'])
     files.set('src/'+key+'.js',readFile(join(source,'src',key+'.js')))
   files.set('package.json',Buffer.from(json({name,version,type:'module'})))

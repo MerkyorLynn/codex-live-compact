@@ -1,4 +1,4 @@
-# Codex Live Compact v0.2.5
+# Codex Live Compact v0.2.6
 
 <p align="center">
   <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
@@ -6,11 +6,17 @@
 
 [中文](README.md) · Penro Loop v1.2.0 · Node.js 20+ · Zero runtime dependencies
 
-Use **Layer 1** for official ChatGPT OAuth login in Codex CLI or Desktop. The default plugin starts no listener and leaves provider routing alone. **Layer 2** adds an opt-in loopback proxy for a separate API-key provider. Never point a subscription session at it.
+**v0.2.6 · [#4](https://github.com/MerkyorLynn/codex-live-compact/issues/4) and [#5](https://github.com/MerkyorLynn/codex-live-compact/issues/5)** · Windows now inspects private directories without requesting `WRITE_DAC`. Session stats are read-only. This release also fixes signal-time output loss, JSON precision, multimodal forwarding, long-line recall and duplicate usage samples. Run `codex-live-compact install` again after upgrading.
 
-**New in v0.2.4 · [#3](https://github.com/MerkyorLynn/codex-live-compact/issues/3)** · Fixed skipped large file reads in Windows Codex Desktop Work Mode. `PreToolUse` now returns a replacement only with `permissionDecision: "allow"`. It supports `Bash` with `command` and raw `exec_command`, `tools.exec_command` and `shell_command` with either `cmd` or `command`. Run `codex-live-compact install` again after upgrading.
+### Where automatic archiving works
 
-Use `live_compact_context {"action":"stats"}` to inspect `lastPreToolUse` and `lastHookError` when available. The latest live decision records only the time, known tool and input key names, permission mode, outcome and reason. It omits argument values, paths, credentials and session IDs. `rewritten` means the hook returned a replacement. Check `archivedOutputs` and `rawBytes` to confirm archival. Repeated `stats` calls show the decision preceding the query. A `review_only` call leaves the record unchanged.
+- **Local orchestration** in standalone Codex CLI and locally orchestrated Codex Desktop supports full Layer 1 (command hooks and MCP) when the plugin is enabled and trusted. Eligible shell commands can be wrapped and archived. Layer 1 works with official ChatGPT OAuth, starts no listener and leaves provider routing alone.
+- **Cloud-orchestrated ChatGPT Desktop Work Mode**, including on Windows, does not dispatch this plugin’s local `type: "command"` hooks, even for tools executing on a connected computer. [OpenAI’s Hooks documentation](https://learn.chatgpt.com/docs/hooks#hooks-with-cloud-orchestration) limits cloud hook support to Global MCP Hooks in eligible managed workspaces. When the MCP tool is connected, `stats`, `read` and `find` still work for accessible archives. An MCP connection alone cannot enable automatic shell archiving.
+- **Layer 2** is an optional loopback proxy for a separate API-key provider. Never point a subscription session at it.
+
+Run `codex-live-compact doctor --json`. Under `host`, `installed` checks the local bundle, `mcpConnected` reports the doctor's own handshake, and `hooksRegistered` checks the local registration and trust configuration. Only `lastObservedDispatch` reports whether this version has actually observed a live hook in this Codex home. A local check can pass while dispatch remains `unverified`. An unavailable check is `unknown`.
+
+Use `live_compact_context {"action":"stats"}` for the session. Inspect `lastPreToolUse`, `lastHookError` and `lifecycle`. Follow `rewriteReturned`, `runnerStarted` and `archiveCommitted` separately, then check `archivedOutputs` and `rawBytes`. Repeated stats inspections preserve the preceding decision. Recorded reviews (`review_only`) make no writes. The independent, best-effort `$CODEX_HOME/.live-compact-diagnostics.json` retains up to 64 hashed session keys, plugin version, event names, times, flags and sanitized error categories, stages and codes. It omits commands, paths, credentials and raw session IDs. If the vault ACL cannot be verified, use `doctor` to inspect `lifecycle.lastSanitizedError`.
 
 **New in v0.2.2** · Fixed two Windows Codex CLI/Desktop P0 issues: compute plugin trust fingerprints with platform-native path separators (`\` on Windows, fixing `modified` status across all 7 hooks) and launch Windows hooks via PowerShell `& '...'` call-operator syntax (fixing `UnexpectedToken` exit code 1). Also added `codex.cmd` detection fallback, per-check `doctor` error isolation, PowerShell `CLIXML` suppression, and `lastHookError` telemetry in `stats`. Windows users should re-run `install` after upgrading.
 
@@ -87,6 +93,8 @@ Send stateless POST requests to `/v1/responses` with `input[]` or `/v1/chat/comp
 
 Set `CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD` before starting the proxy. The default `auto` scans the entire request for signed, encrypted or redacted reasoning. It locks every group through the last such item, including a call group that straddles the boundary. Only groups strictly after that boundary can be edited or previewed. `on` locks the entire request, including previously projected ranges. `off` allows signed spans to be selected and can invalidate provider signatures. Instructions, the current user request and complete call/result groups remain protected against partial deletion. Notices are ephemeral and pause after two rejections or ignored opportunities.
 
+For a policy notice, use `"source":"policy"` with the listed group IDs. Each range must be authorized by the current notice. Explicit `"source":"manual"` selects editable groups independently. Locked groups stay protected. Omitting the source follows the current notice when present and otherwise retains manual map edits.
+
 ## Session controls
 
 ```sh
@@ -130,7 +138,8 @@ Use IDs from `map`. Ranges are inclusive, disjoint and refer to the current proj
 - Successful content calls count toward `recallHits`. Policy feedback counts each source once per user turn, up to 256 sources. Directory reads, empty results and failed lookups contribute neither.
 - Provider counts drive window pressure. The controller models cache invalidation, write premiums, pricing steps, reuse and reread cost. Reference rates and family estimates in `src/penro-rates.js` are decision inputs. Visible text and byte savings use four bytes per token when exact counts are unavailable. Savings exclude recall, notices and model calls.
 - Under normal permissions, Windows wraps only `cat`, `Get-Content`, `gc` and `type` with a single literal local file path, such as `cat probe.txt`. The regular file must exceed the current threshold and be at most 256 MiB. Options, pipelines, expressions, wildcards, UNC paths and alternate streams stay with the host. Windows PowerShell defaults to UTF-8 for these reads. macOS and Linux use the configured shell and support restricted read-only pipelines.
-- Git and project tests follow the host's approval flow. Only explicit `bypassPermissions` enables general foreground wrapping. TTYs and background jobs stay native. After shell exit, inherited pipes drain for up to 200 ms. Later output may be lost.
+- Git and project tests follow the host's approval flow. Only explicit `bypassPermissions` enables general foreground wrapping. TTYs and background jobs stay native. The runner inherits stdin and buffers output for Layer 1 by default. Set `CODEX_LIVE_COMPACT_STDIN_IGNORE=1` for immediate EOF or `CODEX_LIVE_COMPACT_STREAM_AFTER_MS=1000` to stream after one second. Streaming and cancellation disable archiving for that command.
+- `CODEX_LIVE_COMPACT_CLOSE_GRACE_MS` sets the wait for inherited pipes after shell exit (default 600 ms). At the deadline the runner drains up to 256 KiB of available pipe data. Later descendant output can be lost. Queued writes drain before exit or signal propagation to the runner itself. A blocked consumer can lose remaining output after the five-second safety timeout.
 - PreCompact saves a verbatim snapshot when available. PostCompact queues an index and the latest checkpoint for the next session start or prompt. Vault pairs in `$CODEX_HOME/live-compact/shadow` share a 256 MiB LRU budget, including temporary proxy snapshots. Session state, summaries and archives are private plaintext. Reads verify SHA-256. Recall sends selected content to the model. Treat logs and summaries as untrusted.
 
 ## MCP examples
@@ -146,7 +155,7 @@ Ask Codex to use live_compact_context on a shadow pointer. Replace the example I
 {"action":"stats"}
 ```
 
-Ranges are one-based and inclusive. Offset is zero-based. `read` returns up to 120 lines by default, with a maximum of 400 lines and 24,000 characters per call. Resume clipped lines at nextLine with column set to nextColumn. Queries default to substring search. Use /pattern/i or regex=true for regular expressions. Find searches the current session and parents established from native session metadata.
+Ranges are one-based and inclusive. Offset is zero-based. `read` returns up to 120 lines by default, with a maximum of 400 lines and 24,000 characters per call. Resume clipped lines at `nextLine` with `column` set to `nextColumn`. Columns are zero-based UTF-16 offsets. A long-line query also returns a separate `hit` window around `matchColumn` without moving the page cursor. Each `find` hit includes the match column. Queries default to substring search. Use /pattern/i or regex=true for regular expressions. Find searches the current session and parents established from native session metadata.
 
 <details>
 <summary>Historical benchmark archive · v0.2.0 (FE+BE / Paper §4.1 / Paper Table 3 1M) & v0.1.0</summary>

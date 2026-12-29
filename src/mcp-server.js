@@ -1,4 +1,5 @@
 import { createInterface } from 'node:readline'
+import { version, sanitizedError, observe } from './diagnostics.js'
 import { context } from './context.js'
 
 const editFields = {
@@ -9,11 +10,12 @@ const editFields = {
 }
 const tool = {
   name:'live_compact_context',
-  description:'Recall session Shadow. read target ingress:<id>#L10-L12, fold:index, fold:<id> or compact:<id> (index=true for map). find query literal or /regex/i with optional target prefix. Zero-based offset and column. checkpoint saves a structured summary or loads target. map lists current groups. Only in projection mode, replace or fold disjoint changes [{start_id,end_id,text}] with inclusive group IDs. Use null for deletion. Preserve constraints. preset selects economics. freeze pauses new work. disable bypasses hooks and projections for this session until enable. stats, read and find remain available.',
+  description:'Recall session Shadow. read target ingress:<id>#L10-L12, fold:index, fold:<id> or compact:<id> (index=true for map). find query literal or /regex/i with optional target prefix. Zero-based offset and UTF-16 column. Follow nextLine and nextColumn for sequential pages. A long-line hit includes matchColumn and a separate text window. checkpoint saves a structured summary or loads target. map lists current groups. Only in projection mode, replace or fold disjoint changes [{start_id,end_id,text}] with inclusive group IDs. Use null for deletion. Preserve constraints. preset selects economics. freeze pauses new work. disable bypasses hooks and projections for this session until enable. stats, read and find remain available.',
   inputSchema:{ type:'object', required:['action'], additionalProperties:false, properties:{
     action:{ type:'string', enum:['read','find','fold','checkpoint','stats','replace','map','preset','freeze','disable','enable'] },
     preset:{type:'string',enum:['latest','vnext','paper-v1','experimental']},freeze:{type:'boolean'},
     ...editFields,
+    source:{type:'string',enum:['manual','policy'],description:'Use policy for a notice. Manual explicitly selects groups from map independently of notices. Locked groups stay protected.'},
     changes:{type:'array',minItems:1,maxItems:64,items:{
       type:'object',properties:editFields,additionalProperties:false,required:['start_id','text']
     }},
@@ -26,7 +28,7 @@ const tool = {
 }
 function dispatch(method,params) {
   switch(method) {
-    case 'initialize': return {protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'live_compact',version:'0.2.5'}}
+    case 'initialize': return {protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'live_compact',version}}
     case 'server/discover':
     case 'ping': return {}
     // Full app-server inventory also probes resources on tools-only servers.
@@ -34,14 +36,20 @@ function dispatch(method,params) {
     case 'resources/templates/list': return {resourceTemplates:[]}
     case 'tools/list': return {tools:[tool]}
     case 'tools/call': {
+      const meta = params?._meta
+      const id = meta?.threadId || meta?.['x-codex-turn-metadata']?.thread_id
       try {
         if (params.name !== tool.name) throw Error('Unknown tool')
-        const meta = params._meta
-        const id = meta?.threadId || meta?.['x-codex-turn-metadata']?.thread_id
         const result = context(process.argv[2],id,params.arguments)
         return {content:[{type:'text',text:JSON.stringify(result)}]}
       } catch(e) {
-        const text = e.code ? 'Recall unavailable or timed out' : e.message.slice(0,160)
+        const error = sanitizedError(e,'mcp')
+        if (!['stats','map'].includes(params?.arguments?.action)) observe(process.argv[2],id,{error})
+        if (e?.appliedToHistory===false) {
+          const structuredContent = {appliedToHistory:false,error:'Policy boundary'}
+          return {isError:true,structuredContent,content:[{type:'text',text:JSON.stringify(structuredContent)}]}
+        }
+        const text = error.category+' / '+error.code
         return {isError:true,content:[{type:'text',text}]}
       }
     }

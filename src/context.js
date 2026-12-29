@@ -1,5 +1,7 @@
 import { runInNewContext } from 'node:vm'
-import { vault, state, stats, session, targetId } from './shadow.js'
+import { vault, state, withAclChecks, peekState, peekStats, session, targetId } from './shadow.js'
+import { boundary, slice } from './json-spans.js'
+import { lifecycle } from './diagnostics.js'
 import { feedback } from './session-policy.js'
 import { resolvePreset } from './penro-presets.js'
 import { proxyActive, replaceRanges } from './projection.js'
@@ -52,6 +54,9 @@ function recall(home,id,targets) {
   })
 }
 export function context(home, id, args) {
+  return withAclChecks(()=>runContext(home,id,args))
+}
+function runContext(home,id,args) {
   session(id)
   const { action, target, query } = args
   if (action==='disable' || action==='enable') {
@@ -71,9 +76,9 @@ export function context(home, id, args) {
     return {disabled}
   }
   if (action==='stats' || action==='map') {
-    const s = state(home,id)
+    const s = peekState(home,id)
     const active = !s.disabled && proxyActive(s)
-    return {...stats(home,id).sessions[0],preset:resolvePreset(s.preset),frozen:!!s.frozen,
+    return {...peekStats(home,id,s),lifecycle:lifecycle(home,id),preset:resolvePreset(s.preset),frozen:!!s.frozen,
       mode:s.disabled?'disabled':active?'projection-proxy':'append-only-hook',groups:active?s.proxy.nodes:[],
       replacements:s.replacements || 0,usage:s.usage,model:s.model,window:s.window,
       strikes:s.strikes || 0,brakingMargin:s.brakingMargin}
@@ -90,6 +95,7 @@ export function context(home, id, args) {
     state(home,id,s=>{
       if (resolvePreset(s.preset)===preset) return
       s.preset = preset
+      if (s.proxy) delete s.proxy.authorization
       for (const k of ['policy','trials','files','recalled','intervals','strikes','outstanding']) delete s[k]
     })
     return {preset}
@@ -140,7 +146,7 @@ export function context(home, id, args) {
       const rows = v.get(m.target,false).body.toString().split('\n')
       for (const [n,col] of matching(rows,pattern,limit-hits.length+skip,deadline)) {
         if (skip) { skip--; continue }
-        hits.push({target:m.target, line:n+1, snippet:rows[n].slice(Math.max(0,col-80),col+160)})
+        hits.push({target:m.target,line:n+1,column:col,matchColumn:col,snippet:slice(rows[n],col-80,col+160)})
       }
       if (hits.length >= limit) break
     }
@@ -173,13 +179,23 @@ export function context(home, id, args) {
   const start = first - 1 + offset
   const result = { target:key, lines:[] }
   let room = 24000, column = int(args.column,0,0)
-  for (const [i] of matching(rows.slice(start,last),pattern,limit+1,deadline)) {
+  for (const [i,matchColumn] of matching(rows.slice(start,last),pattern,limit+1,deadline)) {
     const line = i+start+1
     if (room <= 0 || result.lines.length >= limit) { result.nextLine = line; break }
-    const value = rows[line-1].slice(column)
-    result.lines.push({ line,text:value.slice(0,room) })
-    if (value.length > room) { result.nextLine = line; result.nextColumn = column+room; break }
-    room -= value.length
+    const row = rows[line-1]
+    if (column && column>=row.length) break
+    const from = boundary(row,column)
+    const end = boundary(row,from+room)
+    if (end===from && row.length) { result.nextLine = line; result.nextColumn = from; break }
+    result.lines.push({line,text:row.slice(from,end)})
+    // Keep the ordinary page cursor independent of a distant match.
+    if (pattern && !result.hit && (from || end<row.length)) {
+      const left = boundary(row,matchColumn-512)
+      const right = boundary(row,left+1024)
+      result.hit = {line,column:left,matchColumn,text:row.slice(left,right),more:right<row.length}
+    }
+    if (end<row.length) { result.nextLine = line; result.nextColumn = end; break }
+    room -= end-from
     column = 0
   }
   if (result.lines.length && key!=='fold:index' && args.index!==true) recall(home,id,[key])

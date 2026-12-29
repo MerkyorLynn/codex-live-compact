@@ -6,6 +6,7 @@ import { version } from '../src/bundle.js'
 import { manage, manageSession, doctor } from '../src/manager.js'
 import { context } from '../src/context.js'
 import { startProxy, loopback } from '../src/proxy.js'
+import { sanitizedError } from '../src/diagnostics.js'
 import { stats } from '../src/shadow.js'
 
 try {
@@ -42,6 +43,9 @@ try {
     if (result.ok === false) process.exitCode = 1
   }
 } catch(e) {
-  console.error(process.argv.includes('--json') ? JSON.stringify({error:e.message}) : e.message)
+  const safe = sanitizedError(e,'cli')
+  const error = process.argv.slice(2).some(arg=>arg==='stats' || arg==='doctor') ||
+    e.code==='ESHADOWACL' || Number.isInteger(e.status) ? safe.category+' / '+safe.code : e.message
+  console.error(process.argv.includes('--json') ? JSON.stringify({error}) : error)
   process.exitCode = 1
 }

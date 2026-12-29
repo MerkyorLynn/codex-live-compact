@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.6] - 2026-12-29
+
+- [#4](https://github.com/MerkyorLynn/codex-live-compact/issues/4) and [#5](https://github.com/MerkyorLynn/codex-live-compact/issues/5) · Verify existing Windows owner and DACL without rewriting private directories. Keep stats read-only, sanitize failures, report dispatch separately from local checks and preserve literal PowerShell paths under `bypassPermissions`.
+- Drain buffered output before signal exit, keep cancellation final even on exit 0, and support delayed streaming, optional stdin EOF and configurable pipe grace.
+- Preserve verbatim JSON previews, structured MCP response bytes, multimodal result arrays and unrelated request spans. Scope policy edits to authorized groups. Return distant match windows alongside sequential pages and deduplicate sparse usage reports.
+- 修复 Windows 权限验证、命令路径与诊断，区分本地钩子和云端编排。统计保持只读，信号退出前排空输出。保留 JSON 原文和多模态内容，限制策略替换范围，修复长行回读和缓存重复计数。
+
 ## [0.2.5] - 2026-12-27
 
 - Kept work authorization aligned with the protected tail after emergency unlocks. Layer 2 notices now show contiguous groups as `A..B` in map order.
@@ -9,7 +16,7 @@
 
 ## [0.2.4] - 2026-12-27
 
-- Fixed [#3](https://github.com/MerkyorLynn/codex-live-compact/issues/3) in Windows Codex Desktop Work Mode. `PreToolUse` pairs every replacement with `permissionDecision: "allow"`. Git and project tests stay with the host unless `bypassPermissions` is explicit.
+- Fixed [#3](https://github.com/MerkyorLynn/codex-live-compact/issues/3) for locally dispatched Windows Codex Desktop hooks. `PreToolUse` pairs every replacement with `permissionDecision: "allow"`. Git and project tests stay with the host unless `bypassPermissions` is explicit.
 - Enabled size-checked, single-file PowerShell reads via `cat`, `Get-Content`, `gc` and `type` under normal permissions. Literal reads default to UTF-8. Flags, pipelines, expressions, UNC paths and alternate streams stay native.
 - Added raw `exec_command`, `tools.exec_command` and `shell_command` support with `cmd` or `command` alongside standard `Bash` input.
 - Added the latest sanitized `lastPreToolUse` decision alongside `lastHookError` in session stats. Recorded reviews leave live state untouched. Run `codex-live-compact install` after upgrading.

@@ -417,3 +417,104 @@ test('successful shell reads survive the proxy without a second offload',async t
   assert.match(first.at(-1).output,/shadow:ingress/)
   assert.deepEqual(await send(huge),first)
 })
+
+for (const chat of [false,true]) {
+  test((chat?'messages':'input')+' archives object outputs verbatim even across rounded-number collisions',async t=>{
+    const {home,proxy,requests,ctx}=await fixture(t)
+    const field=chat?'messages':'input', key=chat?'content':'output'
+    const url='http://'+loopback+':'+proxy.address().port+'/v1/'+(chat?'chat/completions':'responses')
+    const items=[prompt('🙂'),...tools(chat,'other','small'),...tools(chat,'object','placeholder')]
+    const source=JSON.stringify({[field]:items})
+    const escaped='"\\u00'+key.charCodeAt(0).toString(16)+key.slice(1)+'"'
+    const first='{ "numbers": [9007199254740993, 1e400, -0], "dup":1,"dup":2,\n "data":"'+large+'" }'
+    for (const value of [first,first,first.replace('9007199254740993','9007199254740992')]) {
+      const body=source.replace('"placeholder"','null,'+escaped+' : '+value)
+      const response=await fetch(url,{method:'POST',headers:{session_id:'alpha'},body})
+      assert.equal(response.status,200,await response.text())
+      const sample=requests.at(-1).body[field][4][key]
+      const target=sample.match(/ingress:[a-f0-9]{32}/)[0]
+      const archived=vault(home,'alpha').get(target)
+      assert.ok(archived.body.equals(Buffer.from(value)),'archived output must match the last raw field')
+      assert.ok(sample.includes(value.split('\n')[0]))
+      assert.ok(requests.at(-1).text===body.replace(value,()=>JSON.stringify(sample)))
+    }
+    assert.equal(ctx('stats').archivedOutputs,2)
+  })
+  test((chat?'messages':'input')+' substitutes just the changed span and preserves mixed blocks and precise metadata',async t=>{
+    const {proxy,requests,ctx}=await fixture(t)
+    const path=chat?'chat/completions':'responses'
+    const field=chat?'messages':'input'
+    const key=chat?'content':'output'
+    const blocks=[{type:'input_text',text:large},{type:'input_file',file_id:'file-123'},
+      {type:'input_image',image_url:'data:image/png;base64,AA=='},{type:'input_text',text:'end'}]
+    const items=[prompt('keep'),...tools(chat,'mixed',blocks),...tools(chat,'plain','change-only-this')]
+    const detail='"enum":[9007199254740993, 0.123456789012345678901,1e400,-0], "same":2,"same":4'
+    const array=JSON.stringify(items,null,1).replace('"change-only-this"',JSON.stringify(large)+','+detail)
+    const source=' { "tools" : [ {'+detail+'} ], "'+field+'":[],"meta":{"'+field+'":false},\n "'+
+      field.slice(0,-1)+'\\u'+field.charCodeAt(field.length-1).toString(16).padStart(4,'0')+'" : '+
+      array+', "trailing": {'+detail+'} }\n'
+    const url='http://'+loopback+':'+proxy.address().port+'/v1/'+path
+    for (let attempt=0;attempt<2;attempt++) {
+      const res=await fetch(url,{method:'POST',headers:{session_id:'alpha'},body:source})
+      assert.equal(res.status,200,await res.text())
+      const {body,text}=requests.at(-1)
+      assert.deepEqual(body[field][2][key],blocks)
+      const sample=body[field][4][key]
+      assert.match(sample,/shadow:ingress/)
+      const expected=source.replace(JSON.stringify(large)+','+detail,()=>JSON.stringify(sample)+','+detail)
+      assert.ok(text===expected,'all bytes outside the edited output must be identical')
+      assert.equal(ctx('stats').archivedOutputs,1)
+    }
+  })
+}
+test('policy checks the combined deletion across ranges before archiving, manual ranges stay independent',t=>{
+  const home=temp(t),id='combined'
+  const items=[answer(large+'A'),answer(large+'B'),answer(large+'C'),prompt('current')]
+  state(home,id,s=>{s.latest=31700})
+  const send=()=>project(home,id,'input',items,{instance:'test',window:32000})
+  send()
+  const before=state(home,id).proxy
+  const [a,b,c]=before.nodes.map(g=>g.id)
+  assert.deepEqual(before.authorization.authorizedWorkIds,[a,b,c])
+  const changes=[a,c].map(start_id=>({start_id,text:null}))
+  const replace=source=>context(home,id,{action:'replace',source,changes})
+  assert.throws(()=>replace('policy'),{message:/Policy boundary/,appliedToHistory:false})
+  const input=JSON.stringify({id:1,method:'tools/call',params:{name:'live_compact_context',
+    _meta:{threadId:id},arguments:{action:'replace',source:'policy',changes}}})+'\n'
+  const mcp=spawnSync(process.execPath,['src/mcp-server.js',home],{input,encoding:'utf8'})
+  assert.equal(mcp.status,0,mcp.stderr)
+  const {result}=JSON.parse(mcp.stdout)
+  assert.equal(result.isError,true)
+  assert.equal(result.structuredContent.appliedToHistory,false)
+  assert.deepEqual(JSON.parse(result.content[0].text),result.structuredContent)
+  const after=state(home,id)
+  assert.deepEqual(after.proxy,before)
+  assert.equal(after.edits,undefined)
+  assert.equal(context(home,id,{action:'stats'}).replacements,0)
+  assert.deepEqual(vault(home,id).list(),[])
+  assert.deepEqual(send(),items)
+  assert.equal(replace('manual').appliedToHistory,true)
+  assert.deepEqual(send().slice(0,2),[items[1],items[3]])
+  assert.deepEqual(context(home,id,{action:'map'}).groups.map(g=>g.id),[b,before.nodes[3].id])
+})
+test('policy notices reject unauthorized active work on retries, manual edits keep hard locks',t=>{
+  const home=temp(t),id='boundary'
+  const items=[prompt('old'),answer(large),prompt('current'),answer('active tail')]
+  state(home,id,s=>{s.latest=31700})
+  const run=()=>project(home,id,'input',items,{instance:'test',window:32000})
+  const out=run()
+  const ctx=(action,args)=>context(home,id,{action,...args})
+  const [,done,promptGroup,tail]=ctx('map').groups
+  const notice=out.at(-1).content
+  assert.ok(notice.includes('Eligible groups: '+done.id))
+  assert.ok(!notice.includes(tail.id))
+  const edit={start_id:tail.id,text:null}
+  for (const source of ['policy',undefined]) {
+    assert.throws(()=>ctx('replace',{source,...edit}),/Policy boundary/)
+    assert.equal(ctx('stats').replacements,0)
+    run()
+  }
+  assert.throws(()=>ctx('replace',{source:'manual',start_id:promptGroup.id,text:null}),/Protected/)
+  assert.equal(ctx('replace',{source:'manual',...edit}).appliedToHistory,true)
+  assert.throws(()=>ctx('replace',{source:'policy',start_id:done.id,text:'stale'}),/Policy boundary/)
+})

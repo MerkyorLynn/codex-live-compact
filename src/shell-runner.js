@@ -2,6 +2,7 @@ import { lstatSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isAbsolute, join, parse, resolve, sep } from 'node:path'
+import { observe, sanitizedError } from './diagnostics.js'
 import { archive } from './ingress.js'
 import { realPath, samePath, session, CAP, state, reviewState } from './shadow.js'
 
@@ -128,8 +129,10 @@ export function evaluateRewrite(home,x,s,win=process.platform==='win32') {
     if (size<=minBytes) { reason = 'small-file'; return false }
     return bypass || size<=CAP
   }
+  // PowerShell backslashes are literal path separators, not POSIX escapes.
+  const literal = win && bypass && windowsReadPath(cmd)
   const approval = bypass
-    ? foreground(cmd.trim(),eligible)
+    ? literal ? eligible([literal]) : foreground(cmd.trim(),eligible)
     : safeReadOrTest(cmd,eligible,win)
   if (!approval) return {reason}
   const runner = fileURLToPath(new URL('shell-runner.js', import.meta.url))
@@ -157,64 +160,192 @@ export function shellCommand(cmd,win=process.platform==='win32') {
   return ['powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')]]
 }
 
+function milliseconds(value,fallback) {
+  return /^\d+$/.test(value) && Number(value)<=2147483647 ? Number(value) : fallback
+}
+
+const drainTimeout = 5000
+// One queue per descriptor. Pause the corresponding child pipe as soon as
+// write() returns false, even when replaying a previously buffered prefix.
+function output(pipe,out) {
+  let queue = [], head = 0, blocked = false, closed = false, finish, stallTimer, stalled = false
+  function write(buf) {
+    if (closed) return
+    if (blocked) { queue.push(buf); return }
+    if (!out.write(buf)) {
+      blocked = true
+      pipe.pause()
+      out.once('drain',resume)
+      // A full pipe can prevent the child from reaching exit at all.
+      stallTimer = setTimeout(()=>{ stalled = true; stop() },drainTimeout)
+    }
+  }
+  function resume() {
+    clearTimeout(stallTimer)
+    blocked = false
+    while (!blocked && head<queue.length) write(queue[head++])
+    if (blocked) return
+    queue = []
+    head = 0
+    if (finish) out.write('',finish)
+    else pipe.resume()
+  }
+  function stop() {
+    clearTimeout(stallTimer)
+    closed = true
+    out.off('drain',resume)
+    queue = []
+    pipe.resume()
+    finish?.()
+  }
+  out.once('error',stop)
+  return {
+    write,
+    // A final write callback is a barrier even below the high water mark.
+    drain:()=>new Promise(resolve=>{
+      finish = resolve
+      if (closed || out.destroyed) resolve()
+      else if (!blocked) out.write('',resolve)
+    }),
+    dispose(timeout) {
+      clearTimeout(stallTimer)
+      if (timeout) stop()
+      out.off('error',stop)
+      return stalled
+    }
+  }
+}
+
+async function drainOutputs(outputs) {
+  let timer, timedOut = false
+  try {
+    await Promise.race([
+      Promise.all(outputs.map(o=>o.drain())),
+      new Promise(resolve=>{ timer=setTimeout(()=>{ timedOut=true; resolve() },drainTimeout) })
+    ])
+  } finally {
+    clearTimeout(timer)
+    const stalled = outputs.map(out=>out.dispose(timedOut))
+    timedOut ||= stalled.some(Boolean)
+  }
+  return timedOut
+}
+
+// A descendant may outlive the foreground shell. Read only the bytes already
+// available at the deadline. read() also delivers them to the data handler.
+function drainThrough(pipes) {
+  let remaining = 256*1024
+  for (const pipe of pipes) {
+    pipe.pause()
+    while (remaining && pipe.readableLength) {
+      const part = pipe.read(Math.min(remaining,pipe.readableLength))
+      if (!part) break
+      remaining -= part.length
+    }
+  }
+}
+
 export async function run(home, id, cmd) {
   session(id)
+  const win = process.platform==='win32'
   const [shell,args] = shellCommand(cmd)
-  // A bare executable name could be resolved in the project's working directory.
-  const executable = process.platform==='win32'
+  const executable = win
     ? join(process.env.SystemRoot || 'C:\\Windows','System32','WindowsPowerShell','v1.0',shell) : shell
-  const child = spawn(executable, args, { stdio: ['inherit','pipe','pipe'], windowsHide:true })
+  const stdin = process.env.CODEX_LIVE_COMPACT_STDIN_IGNORE==='1' ? 'ignore' : 'inherit'
+  const grace = milliseconds(process.env.CODEX_LIVE_COMPACT_CLOSE_GRACE_MS,600)
+  const streamAfter = milliseconds(process.env.CODEX_LIVE_COMPACT_STREAM_AFTER_MS)
   const forwards = new Map()
-  for (const sig of process.platform==='win32' ? ['SIGINT','SIGTERM'] : ['SIGINT','SIGTERM','SIGHUP','SIGQUIT']) {
-    const fn = () => child.kill(sig)
-    forwards.set(sig,fn)
-    process.on(sig,fn)
-  }
-  let chunks = [], size = 0, streaming = false
-  const flush = () => {
+  let child, pendingSignal, closeTimer, streamTimer, signal, code, outputs, timedOut
+  let chunks = [], size = 0, streaming = false, cancelled = false
+  function flush() {
+    streaming = true
     for (const [out,buf] of chunks) out.write(buf)
     chunks = []
   }
-  for (const [pipe,out] of [[child.stdout,process.stdout],[child.stderr,process.stderr]]) {
-    pipe.on('data', buf => {
-      size += buf.length
-      if (size > CAP && !streaming) { streaming = true; flush() }
-      if (streaming) {
-        if (!out.write(buf)) { pipe.pause(); out.once('drain', () => pipe.resume()) }
-      } else chunks.push([out,buf])
-    })
+  function cancel(sig) {
+    cancelled = true
+    flush()
+    if (!child) pendingSignal ??= sig
+    else child.kill(sig)
   }
-  let drain
-  const [code, signal] = await new Promise((resolve,reject) => {
-    child.once('error',reject)
-    child.once('close', (...v) => resolve(v))
-    // A descendant can keep both pipes open after the foreground shell exits.
-    child.once('exit', (code,signal) => {
-      drain = setTimeout(() => {
-        for (const pipe of [child.stdout,child.stderr]) {
-          pipe.unref?.()
-          pipe.destroy()
-        }
-        resolve([code,signal])
-      },200)
+  for (const sig of win ? ['SIGINT','SIGTERM'] : ['SIGINT','SIGTERM','SIGHUP','SIGQUIT']) {
+    const fn = () => cancel(sig)
+    forwards.set(sig,fn)
+    process.on(sig,fn)
+  }
+  try {
+    observe(home,id,{started:true})
+    child = spawn(executable,args,{stdio:[stdin,'pipe','pipe'],windowsHide:true})
+    const pipes = [child.stdout,child.stderr]
+    outputs = [output(child.stdout,process.stdout),output(child.stderr,process.stderr)]
+    for (const [i,pipe] of pipes.entries()) {
+      const out = outputs[i]
+      pipe.on('data',buf=>{
+        size += buf.length
+        if (size>CAP && !streaming) flush()
+        if (streaming) out.write(buf)
+        else chunks.push([out,buf])
+      })
+    }
+    if (streamAfter!==undefined) streamTimer = setTimeout(flush,streamAfter)
+    const done = new Promise((resolve,reject)=>{
+      child.once('error',reject)
+      child.once('close',resolve)
+      child.once('exit',(status,sig)=>{
+        code = status
+        signal = sig
+        if (signal) flush()
+        closeTimer = setTimeout(()=>{
+          drainThrough(pipes)
+          resolve()
+        },grace)
+      })
     })
-  }).finally(() => {
-    clearTimeout(drain)
+    if (pendingSignal) child.kill(pendingSignal)
+    await done
+    clearTimeout(closeTimer)
+    clearTimeout(streamTimer)
+    let result
+    if (!cancelled && !signal && !streaming && size) {
+      try {
+        const bytes = Buffer.concat(chunks.map(([,b])=>b))
+        const stderr = chunks.filter(([out])=>out===outputs[1]).slice(-2).map(([,b])=>b.toString()).join('')
+        result = archive(home,id,bytes,{code,stderr,pureRead:targetedRead(cmd)})
+        if (result) observe(home,id,{committed:true})
+      } catch (err) {
+        observe(home,id,{error:sanitizedError(err,'archive')})
+      }
+    }
+    if (result) {
+      chunks = []
+      outputs[0].write(result.sample)
+    } else flush()
+    for (const pipe of pipes) {
+      pipe.unref?.()
+      pipe.destroy()
+    }
+    timedOut = await drainOutputs(outputs)
+    if (timedOut) observe(home,id,{error:sanitizedError({code:'ETIMEDOUT'},'runner')})
+  } catch (err) {
+    for (const out of outputs || []) out.dispose(false)
+    observe(home,id,{error:sanitizedError(err,'runner')})
+    throw err
+  } finally {
+    clearTimeout(closeTimer)
+    clearTimeout(streamTimer)
     for (const [sig,fn] of forwards) process.off(sig,fn)
-  })
-  if (signal) { flush(); process.kill(process.pid, signal); return }
-  let result
-  if (!streaming && size) {
-    try {
-      const bytes = Buffer.concat(chunks.map(([,b]) => b))
-      const stderr = chunks.filter(([out]) => out === process.stderr).slice(-2).map(([,b])=>b.toString()).join('').slice(-700)
-      result = archive(home, id, bytes, { code, stderr, pureRead:targetedRead(cmd) })
-    } catch { /* Full output is the fallback, never run the command twice. */ }
   }
-  if (result) process.stdout.write(result.sample)
-  else flush()
+  if (signal) { process.kill(process.pid,signal); return }
   process.exitCode = code
+  return timedOut
 }
 if (process.argv[1] && samePath(realPath(process.argv[1]), fileURLToPath(import.meta.url))) {
-  await run(process.argv[2], process.argv[3], process.platform==='win32' ? Buffer.from(process.argv[4],'base64').toString() : process.argv[4])
+  try {
+    const timedOut = await run(process.argv[2],process.argv[3],process.platform==='win32' ? Buffer.from(process.argv[4],'base64').toString() : process.argv[4])
+    // unref() alone cannot release an outstanding OS write request.
+    if (timedOut) process.exit(process.exitCode)
+  } catch (err) {
+    console.error('Shell runner failed',sanitizedError(err,'runner').code)
+    process.exitCode = 1
+  }
 }

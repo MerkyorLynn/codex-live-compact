@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { StringDecoder } from 'node:string_decoder'
 import { once } from 'node:events'
 import { session, state } from './shadow.js'
+import { fieldSpan, members } from './json-spans.js'
 import { project, disconnect } from './projection.js'
 import { normalizeUsage, recordUsage } from './telemetry.js'
 
@@ -81,6 +82,44 @@ function reject(res,status,message) {
   res.end(JSON.stringify({error:{message}}))
 }
 
+// Locate each original item once, even if a replay reorders or removes
+// groups. The archive and the outgoing splice must use the same value span.
+function indexWire(source,field,items) {
+  const array = fieldSpan(source,field)
+  const spans = [...members(source,array.start)]
+  const positions = new Map(items.map((item,i)=>[item,i]))
+  function outputSpan(item,key) {
+    const span = spans[positions.get(item)]
+    return span.output ??= fieldSpan(source,key,span.start)
+  }
+  return {array,spans,positions,outputSpan}
+}
+
+// Reuse raw wire items by object identity. Even inside an edited item only
+// its output value changes. No number, duplicate key or escape elsewhere
+// in the request has to round-trip through the JavaScript object model.
+function spliceProjection(source,{array,spans,positions,outputSpan},projected,changes) {
+  let cursor = array.start+1, previous = -1
+  const parts = [source.slice(0,cursor)]
+  for (const [index,item] of projected.entries()) {
+    const change = changes.get(item)
+    const i = positions.get(change?.original ?? item)
+    const span = spans[i]
+    if (span && i===previous+1) parts.push(source.slice(cursor,span.start))
+    else if (index) parts.push(',')
+    if (!span) parts.push(JSON.stringify(item))
+    else if (!change) parts.push(source.slice(span.start,span.end))
+    else {
+      const value = outputSpan(change.original,change.field)
+      parts.push(source.slice(span.start,value.start),JSON.stringify(item[change.field]),source.slice(value.end,span.end))
+    }
+    previous = i
+    if (span) cursor = span.end
+  }
+  parts.push(source.slice(previous===spans.length-1 ? cursor : array.end-1))
+  return parts.join('')
+}
+
 export function createProxy({home,upstream,guard=process.env.CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD || 'auto'}) {
   const base = upstreamURL(upstream)
   if (!['auto','on','off'].includes(guard)) throw Error('Guard must be auto, on or off')
@@ -103,14 +142,23 @@ export function createProxy({home,upstream,guard=process.env.CODEX_LIVE_COMPACT_
         chunks.push(chunk)
       }
       const original = Buffer.concat(chunks)
-      const body = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(original))
+      const source = new TextDecoder('utf-8',{fatal:true}).decode(original)
+      const body = JSON.parse(source)
       const field = route[1]==='responses' ? 'input' : 'messages'
       if (body.previous_response_id || body.conversation || !Array.isArray(body[field]))
         return reject(res,400,'Use stateless input[] or messages[] without server-side conversation state')
       id = identity(h,body)
-      const projected = project(home,id,field,body[field],{instance,request,guard,model:body.model,window:body.model_context_window})
+      const changes = new WeakMap()
+      let index
+      const wire = ()=>index ??= indexWire(source,field,body[field])
+      const rawOutput = (item,key)=>{
+        const {start,end} = wire().outputSpan(item,key)
+        return source.slice(start,end)
+      }
+      const projected = project(home,id,field,body[field],{instance,request,guard,changes,rawOutput,
+        model:body.model,window:body.model_context_window})
       sessions.add(id)
-      encoded = projected===body[field] ? original : Buffer.from(JSON.stringify({...body,[field]:projected}))
+      encoded = projected===body[field] ? original : Buffer.from(spliceProjection(source,wire(),projected,changes))
     } catch (e) {
       return reject(res,400,e.code || e instanceof SyntaxError || e instanceof TypeError ? 'Invalid request or unavailable vault' : e.message)
     }

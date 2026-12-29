@@ -1,7 +1,7 @@
 import fs from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { aclError, checkAcl, tighten } from './windows-acl.js'
 
 export const CAP = 256 * 1024 ** 2
 export const digest = data => createHash('sha256').update(data).digest('hex')
@@ -38,27 +38,51 @@ export function session(s) {
   if (!valid(s)) throw Error('Invalid session')
   return s
 }
-const acl = new Map()
-let sid
-function secure(path, directory) {
-  if (!win) return fs.chmodSync(path, directory ? 0o700 : 0o600)
-  const stat = directory && fs.lstatSync(path,{bigint:true})
-  const identity = stat && stat.dev+':'+stat.ino
-  if (directory && stat.ino && acl.get(path)===identity) return
-  sid ??= execFileSync(join(process.env.SystemRoot || 'C:\\Windows','System32','whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' }).match(/S-1-[0-9-]+/i)?.[0]
-  if (!sid) throw Error('Windows SID unavailable')
-  execFileSync(join(process.env.SystemRoot || 'C:\\Windows','System32','icacls.exe'), [path, '/inheritance:r', '/grant:r',
-    '*' + sid + ':' + (directory ? '(OI)(CI)' : '') + 'F'], { stdio: 'pipe' })
-  if (directory) {
-    if (acl.size >= 256) acl.delete(acl.keys().next().value)
-    acl.set(path,identity)
+// The owner and DACL can change without changing the file ID. Share checks
+// only within one synchronous operation, including its nested vault calls.
+// Standalone directory probes always verify the current security descriptor.
+let acl
+export function withAclChecks(operation) {
+  if (!win || acl) return operation()
+  acl = new Map()
+  try { return operation() } finally { acl = undefined }
+}
+function directoryStat(path) {
+  try {
+    const st = fs.lstatSync(path,{bigint:true,throwIfNoEntry:false})
+    if (st && (!st.isDirectory() || st.isSymbolicLink())) throw Error('Unsafe directory')
+    return st
+  } catch (err) {
+    if (win) throw aclError()
+    throw err
   }
 }
+function inspectDirectory(path,st,created,write) {
+  if (!win) {
+    if (write) fs.chmodSync(path,0o700)
+    return st
+  }
+  const cached = acl?.get(path)
+  if (!created && st.ino && cached && sameFile(st,cached)) return st
+  const {inheritsFiles} = checkAcl(path,{created,write})
+  const after = directoryStat(path)
+  if (!after || !sameFile(st,after)) throw aclError()
+  if (st.ino && acl && acl.size<256) acl.set(path,{dev:st.dev,ino:st.ino,inheritsFiles})
+  return st
+}
+export function peekDirectory(path) {
+  const st = directoryStat(path)
+  return st && inspectDirectory(path,st,false,false)
+}
 export function directory(path) {
-  try { fs.mkdirSync(path, { mode: 0o700 }) } catch (e) { if (e.code !== 'EEXIST') throw e }
-  const s = fs.lstatSync(path)
-  if (!s.isDirectory() || s.isSymbolicLink()) throw Error('Unsafe directory')
-  secure(path, true)
+  let st = directoryStat(path), created = false
+  if (!st) {
+    try { fs.mkdirSync(path,{mode:0o700}); created = true }
+    catch (e) { if (e.code!=='EEXIST') throw win ? aclError() : e }
+    st = directoryStat(path)
+    if (!st) throw win ? aclError() : Error('Unsafe directory')
+  }
+  inspectDirectory(path,st,created,true)
   return path
 }
 export function sameFile(a,b) {
@@ -111,13 +135,25 @@ export function readFile(path, max = CAP, headerOnly = false) {
   if (!headerOnly && st.size > max) throw Error('Over budget')
   return withVerifiedFile(path,st,(fd,opened)=>readOpenedFile(fd,Number(opened.size),max,headerOnly))
 }
-export function atomic(file, data) {
-  const tmp = file + '.' + randomUUID() + '.tmp'
+export function atomic(file,data,{diagnostic=false}={}) {
+  const tmp = file+'.'+randomUUID()+'.tmp'
+  const parent = dirname(file)
   try {
-    fs.writeFileSync(tmp, data, { mode: 0o600, flag: 'wx' })
-    secure(tmp, false)
-    fs.renameSync(tmp, file)
-  } finally { fs.rmSync(tmp, { force: true }) }
+    const fd = fs.openSync(tmp,'wx',0o600)
+    try {
+      // The owner may protect the directory without enabling inheritance.
+      // Secure that new file before writing content. Never reset the parent.
+      if (win && !diagnostic) {
+        const cached = acl?.get(parent)
+        if (cached?.inheritsFiles) {
+          const st = directoryStat(parent)
+          if (!st || !sameFile(cached,st)) throw aclError()
+        } else tighten(tmp,false)
+      } else if (!win) fs.fchmodSync(fd,0o600)
+      fs.writeFileSync(fd,data)
+    } finally { fs.closeSync(fd) }
+    fs.renameSync(tmp,file)
+  } finally { fs.rmSync(tmp,{force:true}) }
 }
 const delay = new Int32Array(new SharedArrayBuffer(4))
 // Only reap the same dead owner's nonce, under a separate exclusive claim.
@@ -153,21 +189,23 @@ export function root(home) {
 }
 // Recorded hook reviews must not create directories, change ACLs or acquire
 // the writer lock. State files are published by atomic rename.
-export function reviewState(home,id) {
+export function peekState(home,id) {
   const base = join(resolve(home),'live-compact')
   const dir = join(base,'state')
   const file = join(dir,session(id)+'.json')
   try {
-    for (const path of [base,dir]) {
-      if (!fs.lstatSync(path).isDirectory()) throw Error('Unsafe directory')
-    }
+    if (!peekDirectory(base) || !peekDirectory(dir)) return {}
     return JSON.parse(readFile(file,1024**2))
   } catch (e) {
     if (e.code==='ENOENT') return {}
     throw e
   }
 }
+export const reviewState = peekState
 export function state(home, id, change) {
+  return withAclChecks(()=>sessionState(home,id,change))
+}
+function sessionState(home,id,change) {
   const base = directory(join(root(home), 'state'))
   const file = join(base, session(id) + '.json')
   return locked(base, () => {
@@ -187,20 +225,22 @@ function filename(dir, target) {
   if (typeof target !== 'string' || !/^(ingress|compact|fold):[a-f0-9]{32}$/.test(target)) throw Error('Invalid target')
   return join(dir, target.replace(':', '-'))
 }
-function inventory(base) {
+function inventory(base,{cleanup=false,only}={}) {
   const pairs = new Map()
   let bytes = 0
-  for (const name of fs.readdirSync(base)) {
+  for (const name of only ? [only] : fs.readdirSync(base)) {
     if (name === '.lock' || name === '.lock.reap') continue
     const dir = join(base, session(name))
-    if (!fs.lstatSync(dir).isDirectory()) throw Error('Unsafe session directory')
+    if (!peekDirectory(dir)) continue
     for (const item of fs.readdirSync(dir)) {
       const path = join(dir, item)
-      const st = regular(path)
       if (/^(?:ingress|compact|fold)-[a-f0-9]{32}\.(?:txt|json)\.[a-f0-9-]{36}\.tmp$/.test(item)) {
-        fs.unlinkSync(path)
+        if (cleanup) { regular(path); fs.unlinkSync(path) }
         continue
       }
+      let st
+      try { st = regular(path) }
+      catch (e) { if (!cleanup && e.code==='ENOENT') continue; throw e }
       bytes += st.size
       const m = item.match(pairName)
       if (!m) continue
@@ -218,6 +258,13 @@ export function vault(home, id, cap = CAP) {
   const base = directory(join(root(home), 'shadow'))
   const dir = directory(join(base, session(id)))
   if (!Number.isSafeInteger(cap) || cap <= 0 || cap > CAP) throw Error('Invalid budget')
+  // A vault handle may outlive the operation that opened it.
+  function access(fn) {
+    return withAclChecks(()=>{
+      if (win && (!peekDirectory(dirname(base)) || !peekDirectory(base) || !peekDirectory(dir))) throw aclError()
+      return locked(base,fn)
+    })
+  }
   function put(target, data, info = {}) {
     const f = filename(dir, target)
     const body = Buffer.isBuffer(data) ? data : Buffer.from(data)
@@ -225,9 +272,9 @@ export function vault(home, id, cap = CAP) {
     const json = JSON.stringify(meta)
     const size = body.length + Buffer.byteLength(json)
     if (size > cap) throw Error('Over budget')
-    return locked(base, () => {
+    return access(() => {
       if (fs.existsSync(f + '.json') || fs.existsSync(f + '.txt')) throw Error('Duplicate target')
-      const { pairs, bytes } = inventory(base)
+      const { pairs, bytes } = inventory(base,{cleanup:true})
       let needed = bytes + size - cap
       const victims = []
       for (const pair of pairs) {
@@ -249,7 +296,7 @@ export function vault(home, id, cap = CAP) {
   }
   function get(target, touch = true) {
     const f = filename(dir, target)
-    return locked(base, () => {
+    return access(() => {
       if (!fs.lstatSync(dir).isDirectory()) throw Error('Unsafe directory')
       const meta = JSON.parse(readFile(f + '.json'))
       const body = readFile(f + '.txt')
@@ -260,7 +307,7 @@ export function vault(home, id, cap = CAP) {
     })
   }
   function list() {
-    return locked(base, () => {
+    return access(() => {
       if (!fs.lstatSync(dir).isDirectory()) throw Error('Unsafe directory')
       return fs.readdirSync(dir).filter(s => pairName.test(s) && s.endsWith('.json'))
         .map(s => JSON.parse(readFile(join(dir, s))))
@@ -270,7 +317,7 @@ export function vault(home, id, cap = CAP) {
   }
   function discardSnapshot(target) {
     const f = filename(dir,target)
-    locked(base,()=>{
+    access(()=>{
       if (!fs.existsSync(f+'.json')) return
       const meta = JSON.parse(readFile(f+'.json'))
       if (!meta.transient || meta.id!==id || meta.target!==target) throw Error('Invalid snapshot')
@@ -280,7 +327,7 @@ export function vault(home, id, cap = CAP) {
   }
   function has(target) {
     const f = filename(dir,target)
-    return locked(base,()=>fs.existsSync(f+'.json') && fs.existsSync(f+'.txt'))
+    return access(()=>fs.existsSync(f+'.json') && fs.existsSync(f+'.txt'))
   }
   return { put, get, list, dir, discardSnapshot, has }
 }
@@ -292,23 +339,36 @@ const hookErrors = new Set(['Foreign rollout','Session mismatch','Invalid sessio
   'Windows SID unavailable','Insufficient reclaimable space','Integrity failure','Duplicate target'])
 export function hookError(event,message,at=Date.now()) {
   return {event:hookEvents.has(event) ? event : 'unknown',
-    message:hookErrors.has(message) ? message : 'Hook processing failed',at}
+    message:hookErrors.has(message) ? message : 'Hook processing failed',at:Number.isSafeInteger(at) ? at : null}
+}
+function sessionStats(id,s,pairs) {
+  const net = (s.raw || 0) - (s.inline || 0)
+  return { session: id, disabled:!!s.disabled, retained: pairs.filter(p => p.id === id && p.json && p.txt).length,
+    archivedOutputs: s.archived || 0, rawBytes: s.raw || 0, inlineBytes: s.inline || 0,
+    savedBytes: net, estimatedTokensSaved: Math.floor(net / 4), compactions: s.compactions || 0,
+    checkpoints: s.folds || 0, recallHits: s.hits || 0, notices: s.notices || 0,
+    ...(s.lastPreToolUse ? { lastPreToolUse:s.beforeStats ?? s.lastPreToolUse } : {}),
+    ...(s.lastHookError ? { lastHookError:hookError(s.lastHookError.event,s.lastHookError.message,s.lastHookError.at) } : {}) }
+}
+export function peekStats(home,id,snapshot) {
+  const root = join(resolve(home),'live-compact')
+  const base = join(root,'shadow')
+  const pairs = peekDirectory(root) && peekDirectory(base)
+    ? inventory(base,{only:session(id)}).pairs : []
+  return sessionStats(id,snapshot,pairs)
 }
 export function stats(home, only) {
+  return withAclChecks(()=>collectStats(home,only))
+}
+function collectStats(home,only) {
   if (only !== undefined) session(only)
-  const base = directory(join(root(home), 'shadow'))
-  const { pairs, bytes } = locked(base, () => inventory(base))
+  const root = join(resolve(home),'live-compact')
+  const base = join(root,'shadow'), states = join(root,'state')
+  const exists = peekDirectory(root)
+  const { pairs, bytes } = exists && peekDirectory(base) ? inventory(base) : {pairs:[],bytes:0}
+  const names = !only && exists && peekDirectory(states) ? fs.readdirSync(states) : []
   const ids = only ? [only] : [...new Set([...pairs.map(p => p.id),
-    ...fs.readdirSync(directory(join(root(home), 'state'))).filter(n => n.endsWith('.json')).map(n => n.slice(0,-5))])]
-  const sessions = ids.map(id => {
-    const s = state(home, id)
-    const net = (s.raw || 0) - (s.inline || 0)
-    return { session: id, disabled:!!s.disabled, retained: pairs.filter(p => p.id === id && p.json && p.txt).length,
-      archivedOutputs: s.archived || 0, rawBytes: s.raw || 0, inlineBytes: s.inline || 0,
-      savedBytes: net, estimatedTokensSaved: Math.floor(net / 4), compactions: s.compactions || 0,
-      checkpoints: s.folds || 0, recallHits: s.hits || 0, notices: s.notices || 0,
-      ...(s.lastPreToolUse ? { lastPreToolUse:s.beforeStats ?? s.lastPreToolUse } : {}),
-      ...(s.lastHookError ? { lastHookError:hookError(s.lastHookError.event,s.lastHookError.message,s.lastHookError.at) } : {}) }
-  })
+    ...names.filter(n => n.endsWith('.json')).map(n => n.slice(0,-5))])]
+  const sessions = ids.map(id=>sessionStats(id,peekState(home,id),pairs))
   return { budget: CAP, vaultBytes: bytes, sessions }
 }

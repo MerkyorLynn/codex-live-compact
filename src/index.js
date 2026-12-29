@@ -1,9 +1,11 @@
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { realPath, samePath, state, session, hookError } from './shadow.js'
+import { observe, sanitizedError } from './diagnostics.js'
 import { bridge } from './bridge.js'
 import { archiveOutput } from './ingress.js'
 import { evaluateRewrite, rewrite } from './shell-runner.js'
+import { rawField } from './json-spans.js'
 import { tokens } from './preview.js'
 import { hookUsage, readTelemetry } from './telemetry.js'
 import { decide, userTurn, observeRead, usableWindow } from './session-policy.js'
@@ -64,7 +66,26 @@ function updateUsage(home,x,s) {
   if (s.usage.output_tokens) node(s,'work',s.usage.output_tokens)
   return hookNotice(s)
 }
-export function handle(home,x,win=process.platform==='win32') {
+export function handle(home,x,win=process.platform==='win32',source) {
+  const event = x.hook_event_name
+  // Hosts may dispatch this hook for the inspection itself. Leave both
+  // session state and the independent lifecycle diagnostic untouched.
+  if (event==='PreToolUse' && x.tool_name?.endsWith?.('live_compact_context') &&
+      x.tool_input?.action==='stats') return {}
+  if (x.review_only===true) return event==='PreToolUse' ? processHook(home,x,win) : {}
+  try {
+    const result = processHook(home,x,win,source)
+    const out = result.hookSpecificOutput
+    observe(home,x.session_id,{event,
+      rewrite:event==='PreToolUse' ? !!out?.updatedInput : undefined,
+      committed:event==='PostToolUse' && out?.additionalContext?.startsWith('[shadow:')})
+    return result
+  } catch (err) {
+    observe(home,x.session_id,{event,rewrite:event==='PreToolUse' ? false : undefined,error:sanitizedError(err,'hook')})
+    throw err
+  }
+}
+function processHook(home,x,win,source) {
   const id = session(x.session_id), event = x.hook_event_name
   const output = fields => ({hookSpecificOutput:{hookEventName:event,...fields}})
   if (event==='PreToolUse' && x.review_only===true) {
@@ -79,11 +100,7 @@ export function handle(home,x,win=process.platform==='win32') {
       if (event==='PreToolUse') {
         const result = evaluateRewrite(home,x,s,win)
         change = result.change
-        // Some hosts run this hook for the stats tool itself. Snapshot the
-        // decision being inspected until the next non-stats invocation.
-        if (typeof x.tool_name==='string' && x.tool_name.endsWith('live_compact_context') &&
-            x.tool_input?.action==='stats') s.beforeStats ??= s.lastPreToolUse
-        else delete s.beforeStats
+        delete s.beforeStats // legacy snapshot from earlier stats hooks
         s.lastPreToolUse = preToolDiagnostic(x,result)
       }
     })
@@ -96,7 +113,7 @@ export function handle(home,x,win=process.platform==='win32') {
   if (event==='PostToolUse') {
     if (x.tool_name?.endsWith('live_compact_context')) return {}
     const mcp = x.tool_name?.startsWith('mcp__')
-    const raw = mcp ? JSON.stringify(x.tool_response) : x.tool_response
+    const raw = mcp ? (source && rawField(source,'tool_response')) ?? JSON.stringify(x.tool_response) : x.tool_response
     if (typeof raw !== 'string' || !raw) return {}
     state(home,id,s=>{
       if (s.disabled || s.frozen || proxyActive(s)) return
@@ -121,10 +138,11 @@ export function handle(home,x,win=process.platform==='win32') {
 if (process.argv[1] && samePath(realPath(process.argv[1]), fileURLToPath(import.meta.url))) {
   let parsed
   try {
-    parsed = JSON.parse(fs.readFileSync(0,'utf8'))
-    console.log(JSON.stringify(handle(process.argv[2], parsed)))
+    const source = fs.readFileSync(0,'utf8')
+    parsed = JSON.parse(source)
+    console.log(JSON.stringify(handle(process.argv[2],parsed,process.platform==='win32',source)))
   } catch (err) {
-    if (parsed?.session_id && process.argv[2] && parsed.review_only!==true) {
+    if (parsed?.session_id && process.argv[2] && parsed.review_only!==true && err?.code!=='ESHADOWACL') {
       try {
         state(process.argv[2], session(parsed.session_id), s => {
           s.lastHookError = hookError(parsed.hook_event_name,err?.message)

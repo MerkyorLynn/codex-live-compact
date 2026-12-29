@@ -7,7 +7,7 @@ import {temp} from '../scripts/helpers.js'
 import {context} from '../src/context.js'
 import {state} from '../src/shadow.js'
 import {handle} from '../src/index.js'
-import {readTelemetry} from '../src/telemetry.js'
+import {hookUsage,readTelemetry} from '../src/telemetry.js'
 import {archive} from '../src/ingress.js'
 import {policy,decide,compacted,userTurn,observeRead} from '../src/session-policy.js'
 import {computeFixedCompactionCost,resolvePriceRates,resolvePricingCliff,resolveCacheWriteMultiplier,validateDeletionBoundary,
@@ -333,4 +333,132 @@ test('model rates resolve exact names, family variants, aliases and host overrid
   assert.deepEqual(resolvePriceRates('gpt-6.3-astra',undefined,host),[7,1,10])
   assert.deepEqual(resolvePriceRates('gpt-6.3-astra',[8,2,12],host),[8,2,12])
   assert.equal(policy({model:'deepseek-v4.1-flash-1214'}).cfg.lambda,2)
+})
+
+test('direct PostModelRequest repeats preserve usage and advance once per request',t=>{
+  const home=temp(t)
+  const counts={input_tokens:50000,output_tokens:123}
+  const usage={...counts,cached_input_tokens:40120,reasoning_output_tokens:41}
+  for (const key of [undefined,'request_id','response_id']) {
+    const session_id=key || 'anonymous'
+    const report=(token_usage,id)=>handle(home,{session_id,hook_event_name:'PostModelRequest',
+      ...(key && {[key]:id}),token_usage})
+    const verify=(n,expected)=>{
+      const s=state(home,session_id)
+      assert.equal(s.samples,n,session_id)
+      assert.equal(s.steps,n,session_id)
+      assert.deepEqual(s.usage,expected)
+    }
+    report(usage,'first')
+    report(counts,'first')
+    report({...counts,cached_input_tokens:40120},'first')
+    verify(1,usage)
+    const zero={...counts,cached_input_tokens:0,reasoning_output_tokens:0}
+    report(zero,'second')
+    verify(2,zero)
+    if (key) {
+      report(counts,'third')
+      report(counts,'third')
+      verify(3,zero)
+    } else {
+      report({...counts,output_tokens:124})
+      verify(3,{...zero,output_tokens:124})
+    }
+  }
+})
+for (const key of ['request_id','response_id']) {
+  test('a delayed sparse '+key+' repeat leaves the newer request intact',t=>{
+    const home=temp(t),session_id=key
+    const counts={input_tokens:50000,output_tokens:123}
+    const a={...counts,cached_input_tokens:40120,reasoning_output_tokens:41}
+    const b={...counts,input_tokens:51000,cached_input_tokens:42000,reasoning_output_tokens:67}
+    const report=(id,token_usage)=>handle(home,{session_id,hook_event_name:'PostModelRequest',
+      [key]:id,model:'model-'+id,token_usage})
+    report('A',a)
+    report('A',counts)
+    report('B',b)
+    report('A',counts)
+    const s=state(home,session_id)
+    assert.equal(s.samples,2)
+    assert.equal(s.steps,2)
+    assert.equal(s.model,'model-B')
+    assert.equal(s.latest,b.input_tokens)
+    assert.deepEqual(s.usage,b)
+  })
+}
+test('direct usage remembers both IDs for the 64 most recently seen requests',()=>{
+  const s={},token_usage={input_tokens:100,output_tokens:10}
+  const report=ids=>hookUsage(null,{hook_event_name:'PostModelRequest',token_usage,...ids},s)
+  for (let i=0;i<64;i++) assert.equal(report({request_id:i,response_id:'response-'+i}),true)
+  assert.equal(report({response_id:'response-0'}),false)
+  assert.equal(report({request_id:64}),true)
+  assert.equal(report({request_id:0}),false)
+  assert.equal(report({request_id:1}),true)
+  assert.equal(s.samples,66)
+  assert.ok(!JSON.stringify(s).includes('response-'))
+})
+test('anonymous requests with identical token counts on different models count separately',t=>{
+  const home=temp(t),session_id='model-switch'
+  const token_usage={input_tokens:50000,output_tokens:123}
+  const report=model=>handle(home,{session_id,hook_event_name:'PostModelRequest',model,token_usage})
+  report('model-A')
+  report('model-B')
+  report('model-B')
+  const s=state(home,session_id)
+  assert.equal(s.samples,2)
+  assert.equal(s.steps,2)
+  assert.equal(s.model,'model-B')
+})
+test('anonymous usage respects prompt boundaries and explicit zero details',t=>{
+  const home=temp(t),session_id='anonymous'
+  const counts={input_tokens:50000,output_tokens:123}
+  const report=details=>handle(home,{session_id,hook_event_name:'PostModelRequest',token_usage:{...counts,...details}})
+  report({cached_input_tokens:40120,reasoning_tokens:41})
+  report({reasoning_tokens:41})
+  assert.equal(state(home,session_id).samples,1)
+  assert.equal(state(home,session_id).usage.reasoning_output_tokens,41)
+  report({cached_input_tokens:0})
+  assert.equal(state(home,session_id).samples,2)
+  assert.equal(state(home,session_id).usage.cached_input_tokens,0)
+  handle(home,{session_id,hook_event_name:'UserPromptSubmit',prompt:'next request'})
+  report({})
+  assert.equal(state(home,session_id).samples,3)
+  assert.equal(state(home,session_id).steps,3)
+})
+test('a later breakdown fills in a sparse direct report once for the same request',t=>{
+  const home=temp(t),session_id='details'
+  const counts={input_tokens:50000,output_tokens:123}
+  const report=details=>handle(home,{session_id,hook_event_name:'PostModelRequest',request_id:'req-1',
+    token_usage:{...counts,...details}})
+  report({})
+  report({input_tokens_details:{cached_tokens:40120},output_tokens_details:{reasoning_tokens:41}})
+  report({})
+  const s=state(home,session_id)
+  assert.deepEqual(s.usage,{...counts,cached_input_tokens:40120,reasoning_output_tokens:41})
+  assert.equal(s.samples,1)
+  assert.equal(s.steps,1)
+})
+test('sparse hook repeats never erase rollout cache or double-train the controller',t=>{
+  const home=temp(t)
+  fs.mkdirSync(join(home,'sessions'))
+  const transcript_path=join(home,'sessions','rollout-usage.jsonl')
+  const usage={input_tokens:50000,output_tokens:123,cached_input_tokens:40120,reasoning_output_tokens:41}
+  const event=total=>JSON.stringify({payload:{type:'token_count',info:{
+    total_token_usage:{input_tokens:total},last_token_usage:usage}}})+'\n'
+  fs.writeFileSync(transcript_path,JSON.stringify({type:'session_meta',payload:{id:'usage'}})+'\n'+event(50000))
+  const req={hook_event_name:'PostModelRequest',session_id:'usage'}
+  handle(home,{...req,transcript_path})
+  const sparse={input_tokens:50000,output_tokens:123}
+  handle(home,{...req,transcript_path,token_usage:sparse})
+  handle(home,{...req,token_usage:sparse})
+  const first=state(home,'usage')
+  assert.equal(first.samples,1)
+  assert.equal(first.steps,1)
+  assert.deepEqual(first.usage,usage)
+  fs.appendFileSync(transcript_path,event(100000))
+  handle(home,{...req,transcript_path,token_usage:sparse})
+  assert.equal(state(home,'usage').samples,2)
+  handle(home,{...req,token_usage:{...sparse,cached_input_tokens:0}})
+  assert.equal(state(home,'usage').samples,3)
+  assert.equal(state(home,'usage').usage.cached_input_tokens,0)
 })

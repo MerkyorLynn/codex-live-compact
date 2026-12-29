@@ -215,7 +215,7 @@ test('foreground exit bounds inherited pipes and archives the complete long line
   const v=vault(home,'one'),[{target}]=v.list()
   assert.equal(v.get(target).body.toString(),'0'.repeat(7000)+'\n')
   assert.ok(p.stdout.includes('Recall omitted lines via live_compact_context: {"action":"read","target":"'+
-    target+'#L30-L150"} or {"action":"find","target":"'+target+'","query":"..."}'))
+    target+'#L1","column":0} or {"action":"find","target":"'+target+'","query":"..."}'))
 })
 test('pipe timeout starts after exit and preserves failed foreground status',posix,t=>{
   const home=temp(t)

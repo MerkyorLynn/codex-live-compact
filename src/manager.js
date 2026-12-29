@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import { join, dirname, relative, sep, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { atomic, directory, readFile, digest, locked } from './shadow.js'
+import { atomic, directory, withAclChecks, peekDirectory, readFile, digest, locked } from './shadow.js'
+import { diagnosticPath, lifecycle, sanitizedError } from './diagnostics.js'
 import { bundle, paths, marketData, marketFile, json } from './bundle.js'
 import { merge, strip } from './config.js'
 import { context } from './context.js'
@@ -76,7 +77,7 @@ export function manage(dir,{remove=false,dryRun=false,purge=false}={}) {
     if (!remove || previous) checkTree(home,files,previous)
     const tracked = snapshot(home,files)
     const changed = before !== after || (remove ? !!previous ||
-      (purge && ['state','shadow'].some(key=>fs.existsSync(join(base,key)))) :
+      (purge && [diagnosticPath(home),join(base,'state'),join(base,'shadow')].some(path=>fs.existsSync(path))) :
       !previous || [...files].some(([path,data])=>!compare(path,data)))
     const result = {home,changed,dryRun,action:remove?'uninstall':'install',cache,market}
     if (dryRun) return result
@@ -108,6 +109,7 @@ export function manage(dir,{remove=false,dryRun=false,purge=false}={}) {
         }
         fs.unlinkSync(receipt)
       }
+      if (purge && fs.existsSync(diagnosticPath(home))) fs.unlinkSync(diagnosticPath(home))
       if (purge) for (const key of ['shadow','state']) {
         const d = join(base,key)
         if (fs.existsSync(d) && fs.lstatSync(d).isDirectory()) fs.rmSync(d,{recursive:true})
@@ -117,7 +119,7 @@ export function manage(dir,{remove=false,dryRun=false,purge=false}={}) {
   }
   if (dryRun) return work()
   fs.mkdirSync(home,{recursive:true,mode:0o700})
-  return locked(directory(base),work)
+  return withAclChecks(()=>locked(directory(base),work))
 }
 const macBinaries = [
   '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
@@ -154,18 +156,21 @@ export function doctor(dir, discovery) {
   try {
     const text = read(join(home,'config.toml'))
     checks.config = text === merge(text,home,b)
-  } catch (err) { errors.config = String(err?.message || err) }
+  } catch (err) { errors.config = sanitizedError(err,'doctor') }
   try {
     const files = filesFor(home,b)
     checkTree(home,files)
     checks.bundle = [...files].every(([path,data])=>compare(path,data))
-  } catch (err) { errors.bundle = String(err?.message || err) }
+  } catch (err) { errors.bundle = sanitizedError(err,'doctor') }
   try {
-    const shadowDir = join(paths(home).base,'shadow')
-    const st = fs.lstatSync(shadowDir)
-    checks.privateShadow = st.isDirectory() && (process.platform==='win32'
-      ? spawnSync(join(process.env.SystemRoot || 'C:\\Windows','System32','icacls.exe'),[shadowDir,'/verify']).status===0 : (st.mode & 0o777)===0o700)
-  } catch (err) { errors.privateShadow = String(err?.message || err) }
+    const base = paths(home).base
+    const st = peekDirectory(base) && peekDirectory(join(base,'shadow'))
+    if (st) {
+      const state = peekDirectory(join(base,'state'))
+      checks.privateShadow = process.platform==='win32' ||
+        [st,state].every(dir=>!dir || (dir.mode & 0o777n)===0o700n)
+    }
+  } catch (err) { errors.privateShadow = sanitizedError(err,'doctor') }
   if (checks.bundle) {
     try {
       const messages = [
@@ -179,7 +184,18 @@ export function doctor(dir, discovery) {
       checks.mcp = proc.status===0 && replies[0].id===0 && JSON.stringify(replies[0].result)==='{}' &&
         replies[1].result.serverInfo.name==='live_compact' &&
         replies[2].result.tools.some(t=>t.name==='live_compact_context')
-    } catch (err) { errors.mcp = String(err?.message || err) }
+    } catch (err) { errors.mcp = sanitizedError(err,'doctor') }
   }
-  return {home,version:version.stdout?.trim(),checks,...(Object.keys(errors).length?{errors}:{}),ok:Object.values(checks).every(Boolean)}
+  const diagnostics = lifecycle(home)
+  const verified = ok => ok ? 'verified' : 'unverified'
+  const host = {
+    installed:verified(checks.bundle),
+    mcpConnected:checks.bundle ? verified(checks.mcp) : 'unknown',
+    hooksRegistered:checks.bundle ? verified(checks.config) : 'unknown',
+    lastObservedDispatch:verified(diagnostics.lastObservedEvent && diagnostics.lastObservedAt)
+  }
+  const label = version.stdout?.trim()
+  const safeVersion = /^(?:codex(?:-cli)? )?[a-z0-9.][a-z0-9.+_-]{0,80}$/i.test(label) &&
+    !/^S-1-/i.test(label) ? label : undefined
+  return {version:safeVersion,checks,host,lifecycle:diagnostics,...(Object.keys(errors).length?{errors}:{}),ok:Object.values(checks).every(Boolean)}
 }
