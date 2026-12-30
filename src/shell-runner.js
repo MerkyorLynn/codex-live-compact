@@ -339,7 +339,7 @@ export async function run(home, id, cmd) {
   process.exitCode = code
   return timedOut
 }
-if (process.argv[1] && samePath(realPath(process.argv[1]), fileURLToPath(import.meta.url))) {
+if (process.argv[1] && samePath(realPath(process.argv[1]), realPath(fileURLToPath(import.meta.url)))) {
   try {
     const timedOut = await run(process.argv[2],process.argv[3],process.platform==='win32' ? Buffer.from(process.argv[4],'base64').toString() : process.argv[4])
     // unref() alone cannot release an outstanding OS write request.

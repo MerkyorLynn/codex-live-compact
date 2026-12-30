@@ -180,7 +180,7 @@ function processHook(home,x,win,source) {
   }
   return additionalContext ? output({additionalContext}) : {}
 }
-if (process.argv[1] && samePath(realPath(process.argv[1]), fileURLToPath(import.meta.url))) {
+if (process.argv[1] && samePath(realPath(process.argv[1]), realPath(fileURLToPath(import.meta.url)))) {
   let parsed
   try {
     const source = fs.readFileSync(0,'utf8')
