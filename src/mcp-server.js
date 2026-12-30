@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline'
 import { version, sanitizedError, observe } from './diagnostics.js'
-import { context } from './context.js'
+import { context, ToolArgumentError } from './context.js'
 
 const editFields = {
   start_id:{type:'string',description:'First inclusive group ID from map. A..B maps to {start_id: "A", end_id: "B"}. Use the shorthand only when end_id is omitted.'},
@@ -15,7 +15,7 @@ const tool = {
     action:{ type:'string', enum:['read','find','fold','checkpoint','stats','replace','map','preset','freeze','disable','enable'] },
     preset:{type:'string',enum:['latest','vnext','paper-v1','experimental']},freeze:{type:'boolean'},
     ...editFields,
-    source:{type:'string',enum:['manual','policy'],description:'Use policy for a notice. Manual explicitly selects groups from map independently of notices. Locked groups stay protected.'},
+    source:{type:'string',enum:['manual','policy'],description:'Defaults to policy and requires a current notice. Use manual explicitly to select other editable groups from map. Locked groups stay protected.'},
     changes:{type:'array',minItems:1,maxItems:64,items:{
       type:'object',properties:editFields,additionalProperties:false,required:['start_id','text']
     }},
@@ -45,8 +45,10 @@ function dispatch(method,params) {
       } catch(e) {
         const error = sanitizedError(e,'mcp')
         if (!['stats','map'].includes(params?.arguments?.action)) observe(process.argv[2],id,{error})
-        if (e?.appliedToHistory===false) {
-          const structuredContent = {appliedToHistory:false,error:'Policy boundary'}
+        if (e instanceof ToolArgumentError || e?.appliedToHistory===false) {
+          const structuredContent = e instanceof ToolArgumentError
+            ? {appliedToHistory:false,code:error.code,error:e.message}
+            : {appliedToHistory:false,error:'Policy boundary'}
           return {isError:true,structuredContent,content:[{type:'text',text:JSON.stringify(structuredContent)}]}
         }
         const text = error.category+' / '+error.code

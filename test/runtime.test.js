@@ -377,14 +377,14 @@ test('append-only notices require measured pressure and reset only after PostCom
   const hook=(hook_event_name,extra={})=>handle(home,{session_id:'s',hook_event_name,...extra})
   assert.deepEqual(hook('PostToolUse',{tool_name:'Bash',tool_response:'a'.repeat(90000)}),{})
   hook('UserPromptSubmit',{prompt:'next'})
-  const request=(input_tokens,model_context_window=1000000)=>hook('PostModelRequest',
+  const request=(input_tokens,model_context_window=950000)=>hook('PostModelRequest',
     {model_context_window,token_usage:{input_tokens,output_tokens:1}})
   for (let i=0;i<30;i++) {
     now+=121000
     assert.deepEqual(request(23000),{})
   }
-  assert.deepEqual(request(719999),{})
-  assert.match(request(720000).hookSpecificOutput.additionalContext,/live_compact_notice>.*checkpoint/)
+  assert.deepEqual(request(647999),{})
+  assert.match(request(648000).hookSpecificOutput.additionalContext,/live_compact_notice>.*checkpoint/)
   hook('UserPromptSubmit',{prompt:'more'})
   for (let i=0;i<30;i++) {
     now+=121000
@@ -399,10 +399,10 @@ test('append-only notices require measured pressure and reset only after PostCom
 test('braking margin alone can trigger an early checkpoint on a smaller window',t=>{
   const home=temp(t)
   const request=input_tokens=>handle(home,{session_id:'s',hook_event_name:'PreToolUse',
-    model_context_window:60000,token_usage:{input_tokens}})
-  assert.deepEqual(request(38999),{})
+    model_context_window:57000,token_usage:{input_tokens}})
+  assert.deepEqual(request(33899),{})
   assert.equal(state(home,'s').brakingMargin,12000)
-  assert.match(request(39000).hookSpecificOutput.additionalContext,/live_compact_notice/)
+  assert.match(request(33900).hookSpecificOutput.additionalContext,/live_compact_notice/)
 })
 test('skill discovery is scoped to actual archive markers or explicit questions',()=>{
   const description=fs.readFileSync('plugins/live-compact/skills/live-compact/SKILL.md','utf8')

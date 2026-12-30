@@ -1,12 +1,12 @@
-# Codex Live Compact v0.2.6
+# Codex Live Compact v0.3.0
 
 <p align="center">
-  <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
+  <img src="docs/penro-v120-parity-matrix.png" alt="Historical capability matrix for Penro Loop v1.2.0" width="100%">
 </p>
 
-[中文](README.md) · Penro Loop v1.2.0 · Node.js 20+ · Zero runtime dependencies
+[中文](README.md) · Penro Loop v1.2.1 · Node.js 20+ · Zero runtime dependencies
 
-**v0.2.6 · [#4](https://github.com/MerkyorLynn/codex-live-compact/issues/4) and [#5](https://github.com/MerkyorLynn/codex-live-compact/issues/5)** · Windows now inspects private directories without requesting `WRITE_DAC`. Session stats are read-only. This release also fixes signal-time output loss, JSON precision, multimodal forwarding, long-line recall and duplicate usage samples. Run `codex-live-compact install` again after upgrading.
+**v0.3.0** aligns with Penro Loop v1.2.1. Local and flat-rate sessions keep automatic tool previews and fold only under window pressure. The proxy accounts for new tool results and committed edits on the next request. Windows retains native `icacls /save` and `/restore` verification. Run `codex-live-compact install` again after upgrading.
 
 ### Where automatic archiving works
 
@@ -87,13 +87,15 @@ Install the plugin first, then keep this process running. Port 0 selects a free 
 node bin/codex-live-compact.js proxy --port 0 --upstream https://api.openai.com/v1 --print-config
 ```
 
-Copy the printed `[model_providers.live_compact_api]` section to the chosen home’s `config.toml`. Set `OPENAI_API_KEY` in the client environment and select the provider only for the intended invocation with `codex -c 'model_provider="live_compact_api"'`. Printing configuration never edits the file. The listener binds only to `127.0.0.1`. Only use trusted local accounts and an upstream you trust with prompts and API credentials. The proxy rejects ChatGPT OAuth hosts and redirects. It accepts HTTPS upstreams and loopback HTTP for local providers.
+Copy the printed `[model_providers.live_compact_api]` section to the chosen home’s `config.toml`. Set `OPENAI_API_KEY` in the client environment and select the provider only for the intended invocation with `codex -c 'model_provider="live_compact_api"'`. Printing configuration never edits the file. The listener binds only to `127.0.0.1`. Only use trusted local accounts and an upstream you trust with prompts and API credentials. The proxy rejects ChatGPT OAuth hosts and redirects. Use HTTPS for upstreams. On trusted networks, HTTP is also accepted for `127.0.0.1` and the following runtime names.
+
+`ollama`, `vllm`, `lmstudio`, `llamacpp`, `llama-server`, `sglang`, `mlx`, `localai` work as bare service names or with a `.local`, `.internal` or `.lan` suffix. Both HTTP and HTTPS select local billing in automatic mode. HTTP sends prompts and credentials in plaintext.
 
 Send stateless POST requests to `/v1/responses` with `input[]` or `/v1/chat/completions` with `messages[]` (32 MiB maximum). Other clients should send `X-Live-Compact-Session` equal to the MCP thread ID. Use a unique ID per conversation. Send full history each time. Server-managed conversations, WebSockets and compressed request bodies are unsupported. Provider support for Codex-specific tools varies.
 
-Set `CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD` before starting the proxy. The default `auto` scans the entire request for signed, encrypted or redacted reasoning. It locks every group through the last such item, including a call group that straddles the boundary. Only groups strictly after that boundary can be edited or previewed. `on` locks the entire request, including previously projected ranges. `off` allows signed spans to be selected and can invalidate provider signatures. Instructions, the current user request and complete call/result groups remain protected against partial deletion. Notices are ephemeral and pause after two rejections or ignored opportunities.
+Set `CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD` before starting the proxy. The default `auto` scans the entire request for signed, encrypted or redacted reasoning. It locks every group through the last such item, including a call group that straddles the boundary. Only groups strictly after that boundary can be edited or previewed. `on` locks the entire request, including previously projected ranges. `off` allows signed spans to be selected and can invalidate provider signatures. Instructions, the current user request and complete call/result groups remain protected against partial deletion. Routine notices pause after two rejections or ignored opportunities. Urgent window warnings remain active.
 
-For a policy notice, use `"source":"policy"` with the listed group IDs. Each range must be authorized by the current notice. Explicit `"source":"manual"` selects editable groups independently. Locked groups stay protected. Omitting the source follows the current notice when present and otherwise retains manual map edits.
+For a policy notice, use `"source":"policy"` with the listed group IDs. Each range must be authorized by the current notice. Explicit `"source":"manual"` selects editable groups independently. Locked groups stay protected. Omitting `source` requires a valid policy notice, including on retries.
 
 ## Session controls
 
@@ -112,8 +114,8 @@ node bin/codex-live-compact.js stats --session ID
 {"action":"disable"}
 {"action":"enable"}
 {"action":"map"}
-{"action":"replace","changes":[{"start_id":"GROUP_A","end_id":"GROUP_B","text":"Tests passed. Keep the reviewed API."}]}
-{"action":"fold","changes":[{"start_id":"SUMMARY_A","text":null},{"start_id":"SUMMARY_B","text":"Merged findings and next steps"}]}
+{"action":"replace","source":"manual","changes":[{"start_id":"GROUP_A","end_id":"GROUP_B","text":"Tests passed. Keep the reviewed API."}]}
+{"action":"fold","source":"manual","changes":[{"start_id":"SUMMARY_A","text":null},{"start_id":"SUMMARY_B","text":"Merged findings and next steps"}]}
 ```
 
 Use IDs from `map`. Ranges are inclusive, disjoint and refer to the current projection. A single `start_id` selects one group. The shorthand `"start_id":"A..B"` selects the same range as `"start_id":"A","end_id":"B"`. Use only one form per change. A null replacement deletes the selected span. Use `read` on the returned archive target to inspect originals. The proxy applies committed edits on subsequent matching requests. It never edits rollout JSONL. Freeze preserves prior summaries and previews while passing new material through. A checkpoint saves a structured anchor in either mode. Supply its target to load it. A hook-only fold returns `mode: "append-only-hook"` and reports whether it saved a checkpoint.
@@ -122,18 +124,33 @@ Use IDs from `map`. Ranges are inclusive, disjoint and refer to the current proj
 
 ## Policy and storage
 
+### Window and billing controls
+
+Codex reports usable context after reserving headroom. Under `Total`, native auto-compaction caps the budget at 90% of the raw window. The reported usable window and `model_auto_compact_token_limit` can each lower that cap. A raw window of 272,000 reports 258,400 usable tokens and caps at 244,800 even with a 245,000 limit. A raw window of 275,000 reports 261,250 and caps at 247,500, or 245,000 with that limit.
+
+Only `$CODEX_HOME/config.toml` selects `profile` and `model_provider` and grants project trust. Trusted project `.codex/config.toml` files can override window and compaction limits, with closer files taking precedence. When Codex reports usable context, Live Compact divides it by 0.95, rounds to the nearest token and takes the smaller of that result and the configured raw window. With only one value it uses that value, and with neither it assumes 128,000 raw tokens.
+
+- `CODEX_LIVE_COMPACT_USABLE_WINDOW` can lower the budget. Use a token count such as `200000`, `200k` or `0.5m`. The override has a 4,096-token floor and cannot raise the host limit.
+- `CODEX_LIVE_COMPACT_BILLING_MODE` accepts `auto` (default), `metered`, `local` or `flat`. Automatic detection uses the provider ID, `openai_base_url` or `base_url`, proxy upstream and zero-cost cards, even with explicit rates. Set `metered` for a local relay to a paid API.
+- Local and flat-rate sessions accrue zero L3 rent. L1 previews, manual edits and urgent braking stay enabled. Unlisted cloud models start at `λ = 2` with a fidelity reminder. Three or more samples with no cache reads raise it to `3`.
+- Outside `paper-v1`, routine L3 decisions require enough occupied context and predicted net savings. L3 clamps fixed and rework costs even with explicit rates. A committed edit pauses rent for eight policy steps, including urgent steps. A policy batch accepts up to four changes, or eight for urgent or pricing-cliff notices.
+- The proxy uses measured input for the same history, excluding the one-time notice. When the history changes, it carries over only positive provider overhead. After reconnecting it measures the request afresh. Before applying an edit it rechecks billing, rates, window, preset, λ and the occupancy threshold that triggered the notice.
+- In `stats`, `replacementCalls` counts successful edits and `replacements` counts their ranges. Omit all read fields from `fold` and `replace`, and all edit fields from `read` and `find`. Empty arrays still count as supplied fields.
+
+### Presets and storage
+
 | Behavior | `latest` (default / `vnext`) | `paper-v1` (frozen baseline) | `experimental` (opt-in) |
 | --- | --- | --- | --- |
 | Archive & offload access | Grammar-aware shell & file read operands (Windows drive/UNC + POSIX escapes), skipping failed calls and non-read commands | Frozen paper heuristic | Same as `latest` |
 | Summary fold predictions | Separate pure and mixed fold predictions (including retained directory tokens) | Single bounded retention ratio | Same as `latest` |
 | Broad `find` searches | Default 20 matches + `narrowingHint` | Default 20 matches | Same as `latest` |
 | First active-work trigger | Configurable (`activeWorkHysteresis` default `2.0×`, DeepSeek Flash default `λ = 2`) | Fixed at `2.0×`, `λ = 1` | Same as `latest` |
-| Archive feedback | Each evaluated turn without archive misses reduces the stale miss penalty by 10% | Mainline bounded cumulative rate | Decays over time (once per turn) + quiet-turn `τ` recovery |
+| Archive feedback | Cumulative misses with a bounded compaction denominator | Mainline bounded cumulative rate | Decays over time (once per turn) + quiet-turn `τ` recovery |
 | Tool output expiry & carry | Mainline reuse horizon (`τ`) and turn expiry | Mainline reuse horizon (`τ`) and turn expiry | Compaction-interval carry + 256-entry live sliding window |
 | Summary corrections (Layer 2 proxy) | Mainline in-place replacement | Mainline in-place replacement | Tail append (`correction: true`) or explicit `override: true` |
 
 - `latest` (alias `vnext`) is the default. `paper-v1` uses the paper settings. `experimental` discounts delayed rereads, decays misses and learns carry from compaction intervals. Preset switches reset learned policy state and preserve history edits.
-- Layer 1 requests a checkpoint when measured input reaches 72% of the usable window or input plus the braking margin reaches 85%. Only `PostCompact` resets this reminder. Skill discovery is scoped to `[shadow:...]`, `<penro_directory>` or an explicit Live Compact request.
+- Layer 1 requests a checkpoint when measured input reaches 72% of the usable window or input plus the braking margin reaches 85%. For local and flat-rate `paper-v1` sessions, this reminder waits until the braking margin. Only `PostCompact` resets it. Skill discovery is scoped to `[shadow:...]`, `<penro_directory>` or an explicit Live Compact request.
 - The read floor covers successful targeted `cat`, `sed`, `nl`, `head`, `tail`, `jq`, `awk`, `grep` and `rg` commands. Build and test output and larger reads follow the normal preview policy. Under prefix protection, `latest` can offload a large incoming result when projected input reaches the window minus the larger of the braking margin and 16,000 tokens. Locked history stays intact.
 - Successful content calls count toward `recallHits`. Policy feedback counts each source once per user turn, up to 256 sources. Directory reads, empty results and failed lookups contribute neither.
 - Provider counts drive window pressure. The controller models cache invalidation, write premiums, pricing steps, reuse and reread cost. Reference rates and family estimates in `src/penro-rates.js` are decision inputs. Visible text and byte savings use four bytes per token when exact counts are unavailable. Savings exclude recall, notices and model calls.
@@ -183,4 +200,4 @@ Uncached input fell from 677,116 to 548,279 tokens (cache hit 97.95% → 97.69%)
 
 `npm test` · `npm run audit:pack` · `npm pack --dry-run`
 
-Original work uses [MIT](LICENSE). The policy adapts [Penro Loop v1.2.0](https://github.com/muzhi-xie/penro-loop) by Xiangjin Xie (向近), [arXiv:2612.27532](https://arxiv.org/abs/2612.27532), under [Apache-2.0](LICENSE-PENRO). See [NOTICE](NOTICE).
+Original work uses [MIT](LICENSE). The policy adapts [Penro Loop v1.2.1](https://github.com/muzhi-xie/penro-loop) by Xiangjin Xie (向近), [arXiv:2612.27532](https://arxiv.org/abs/2612.27532), under [Apache-2.0](LICENSE-PENRO). See [NOTICE](NOTICE).

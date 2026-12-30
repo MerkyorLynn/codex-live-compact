@@ -2,10 +2,60 @@ import { runInNewContext } from 'node:vm'
 import { vault, state, withAclChecks, peekState, peekStats, session, targetId } from './shadow.js'
 import { boundary, slice } from './json-spans.js'
 import { lifecycle } from './diagnostics.js'
-import { feedback } from './session-policy.js'
+import { feedback, policy, sessionSettings } from './session-policy.js'
 import { resolvePreset } from './penro-presets.js'
-import { proxyActive, replaceRanges } from './projection.js'
+import { clearProjection, proxyActive, replaceRanges } from './projection.js'
 import { directoryText } from './bridge.js'
+
+const changeKeys = new Set(['start_id','end_id','start','end','text','correction','override'])
+const readKeys = ['queries','query','target','regex','index','offset','column','limit']
+const editKeys = ['changes','ranges','source',...changeKeys,'summary','constraints','decisions','files','evidence','failures','next']
+const toolKeys = new Set(['action',...editKeys,...readKeys,'preset','freeze'])
+// Only guidance built from known field names and actions is safe to return over MCP.
+export class ToolArgumentError extends TypeError {}
+const record = value => value!==null && typeof value==='object' && !Array.isArray(value)
+function own(object,key) {
+  const field = Object.getOwnPropertyDescriptor(object,key)
+  return field?.get ? field.get.call(object) : field?.value
+}
+function snapshot(object,keys) {
+  if (!record(object) || Object.keys(object).some(k=>!keys.has(k))) throw Error('Invalid live_compact_context arguments')
+  const copy = {}
+  for (const key of keys) if (Object.hasOwn(object,key)) copy[key] = own(object,key)
+  return Object.freeze(copy)
+}
+// Validation, authorization and the archive must see the same own fields,
+// even when a caller reuses an object with accessors in several ranges.
+export function snapshotChangeInputs(changes) {
+  if (changes==null) return changes
+  if (!Array.isArray(changes) || changes.length>64) throw Error('Provide 1–64 ranges')
+  const seen = new Map()
+  return Object.freeze(Array.from({length:changes.length},(_,i)=>{
+    const change = own(changes,i)
+    if (!seen.has(change)) seen.set(change,snapshot(change,changeKeys))
+    return seen.get(change)
+  }))
+}
+function snapshotArguments(input) {
+  const args = snapshot(input,toolKeys)
+  const {action} = args
+  if (action==='fold' || action==='replace') {
+    const changes = args.changes ?? args.ranges
+    const field = readKeys.find(key=>Object.hasOwn(args,key))
+    if (field) throw new ToolArgumentError(field==='queries' && changes==null
+      ? 'Action "'+action+'" requires "changes". Omit "queries" and pass changes=[{start_id,text}].'
+      : 'Omit "'+field+'" when action is "'+action+'". Pass only changes.')
+    if (Object.hasOwn(args,'changes') && Object.hasOwn(args,'ranges')) throw new ToolArgumentError('Use changes or ranges, never both.')
+    return {...args,changes:snapshotChangeInputs(changes)}
+  }
+  const read = action==='read' || action==='find'
+  const fields = read ? editKeys : ['changes','ranges']
+  const field = fields.find(key=>Object.hasOwn(args,key))
+  if (field) throw new ToolArgumentError(read ? 'Omit "'+field+'" when action is "'+action+'".'
+    : 'Omit "'+field+'" outside fold or replace.')
+  if (Object.hasOwn(args,'queries')) throw new ToolArgumentError('Use a single query with find.')
+  return args
+}
 
 function lineage(home,id) {
   const ids = []
@@ -54,7 +104,7 @@ function recall(home,id,targets) {
   })
 }
 export function context(home, id, args) {
-  return withAclChecks(()=>runContext(home,id,args))
+  return withAclChecks(()=>runContext(home,id,snapshotArguments(args)))
 }
 function runContext(home,id,args) {
   session(id)
@@ -67,9 +117,7 @@ function runContext(home,id,args) {
       s.disabled = disabled
       if (!disabled) return
       // Keep durable archives and edits, invalidate the current editable view.
-      obsolete = s.proxy?.snapshot
-      delete s.proxy
-      delete s.outstanding
+      obsolete = clearProjection(s)
       delete s.pending
     })
     if (obsolete) vault(home,id).discardSnapshot(obsolete)
@@ -78,9 +126,11 @@ function runContext(home,id,args) {
   if (action==='stats' || action==='map') {
     const s = peekState(home,id)
     const active = !s.disabled && proxyActive(s)
-    return {...peekStats(home,id,s),lifecycle:lifecycle(home,id),preset:resolvePreset(s.preset),frozen:!!s.frozen,
+    const {preset,ceiling} = sessionSettings(s)
+    return {...peekStats(home,id,s),lifecycle:lifecycle(home,id),preset,frozen:!!s.frozen,
       mode:s.disabled?'disabled':active?'projection-proxy':'append-only-hook',groups:active?s.proxy.nodes:[],
-      replacements:s.replacements || 0,usage:s.usage,model:s.model,window:s.window,
+      replacements:s.replacements || 0,replacementCalls:s.replacementCalls || 0,usage:s.usage,model:s.model,window:s.window,
+      usableWindow:ceiling,autoCompactLimit:s.autoCompactLimit,regime:s.policy?.cfg?.regime,
       strikes:s.strikes || 0,brakingMargin:s.brakingMargin}
   }
   if (action!=='read' && action!=='find' && state(home,id).disabled)
@@ -93,10 +143,11 @@ function runContext(home,id,args) {
     if (typeof args.preset!=='string') throw Error('Provide preset')
     const preset = resolvePreset(args.preset)
     state(home,id,s=>{
-      if (resolvePreset(s.preset)===preset) return
+      if (sessionSettings(s).preset===preset) return
       s.preset = preset
       if (s.proxy) delete s.proxy.authorization
-      for (const k of ['policy','trials','files','recalled','intervals','strikes','outstanding']) delete s[k]
+      if (s.policy) policy(s)
+      for (const k of ['trials','files','recalled','intervals','strikes','outstanding']) delete s[k]
     })
     return {preset}
   }
@@ -109,7 +160,12 @@ function runContext(home,id,args) {
       if (!proxyActive(s)) throw Error('Proxy disconnected')
       try { result = replaceRanges(home,id,s,args) }
       catch (e) {
-        if (!s.frozen) { s.strikes = (s.strikes || 0)+1; delete s.outstanding }
+        if (!s.frozen) {
+          s.strikes = (s.strikes || 0)+1
+          // A rejected attempt cannot also count as ignoring the notice.
+          // This marker tracks strikes only. It never grants an edit.
+          delete s.outstanding
+        }
         error = e
       }
     })
@@ -151,7 +207,7 @@ function runContext(home,id,args) {
       if (hits.length >= limit) break
     }
     if (hits.length && args.index!==true) recall(home,id,hits.map(h=>h.target))
-    const preset = resolvePreset(state(home,id).preset)
+    const {preset} = sessionSettings(state(home,id))
     return args.limit===undefined && hits.length===20 && preset!=='paper-v1'
       ? { hits, truncated:true, narrowingHint:'20 matches returned. Narrow the query or target, or continue with offset '+(offset+20)+'.' }
       : { hits }

@@ -1,8 +1,13 @@
 import { digest, state, vault, targetId } from './shadow.js'
 import { tokens, preview } from './preview.js'
 import { readable } from './penro-structure-view.js'
-import { compacted, decide, observeRead, userTurn, proxyActive } from './session-policy.js'
-import { validateDeletionBoundary } from './penro-policy.js'
+import { compacted, decide, effectiveLatest, observeRead, revokeAuthorization, userTurn, proxyActive, policyConfig,
+  sessionSettings, TARGETED_READ_BYTES } from './session-policy.js'
+import { controllerSettings, occupancyEligibility, validateDeletionBoundary,
+  MAX_ECON_FOLD_CHANGES, MAX_FOLD_CHANGES } from './penro-policy.js'
+import { isZeroCostCard, normalizeModelId } from './penro-rates.js'
+import { applyHostConfig } from './config.js'
+import { recordHostSettings } from './telemetry.js'
 import { archiveOutput } from './ingress.js'
 import { directoryText } from './bridge.js'
 import { targetedRead } from './commands.js'
@@ -73,15 +78,17 @@ function groupWire(items,format,guard='auto') {
 function summaryItem(text,target) {
   return {role:'assistant',content:text+'\n'+directoryText([target+' · live_compact_context read'])}
 }
-function replay(groups,edits) {
+function replay(groups,edits,prior) {
   const nodes = groups.slice()
   for (const {ids,text,target,correction} of edits || []) {
     const start = nodes.findIndex(g=>g.id===ids[0])
     if (start<0 || !ids.every((id,i)=>nodes[start+i]?.id===id)) continue
     // Appended reasoning or a truncated retry can lock a formerly editable span.
     if (nodes.slice(start,start+ids.length).some(n=>n.locked)) continue
-    const priorText = correction && typeof nodes[start]?.items?.[0]?.content==='string'
-      ? nodes[start].items[0].content.split('\n<penro_directory>')[0].trim()+'\nFactual correction: '+text
+    // During an edit, the map holds metadata and the snapshot holds the summary text.
+    const original = correction && (nodes[start].items ?? prior?.get(ids[0]))?.[0]?.content
+    const priorText = typeof original==='string'
+      ? original.split('\n<penro_directory>')[0].trim()+'\nFactual correction: '+text
       : text
     const items = priorText===null ? [] : [summaryItem(priorText,target)]
     const replacements = items.length ? [{id:target,kind:'summary',items,tokens:size(items),
@@ -111,7 +118,9 @@ function ingress(home,id,s,g,learn,protectedPrefix,changes,rawOutput) {
     return {resultFor:resultId(m),isError:m.isError || m.status==='failed' ||
       text?.isError || m.exit_code || text?.exit_code || typeof text==='string' && /(?:exit code:? |exited with code )[1-9]|"isError"\s*:\s*true/i.test(text)}
   }))
-  g.items = g.items.map(m=>{
+  let wireBytes
+  const reads = []
+  const projectedItems = g.items.map((m,i)=>{
     if (!isResult(m)) return m
     const call = lookup.get(resultId(m))
     const failed = failures.has(call.id)
@@ -126,6 +135,12 @@ function ingress(home,id,s,g,learn,protectedPrefix,changes,rawOutput) {
     const replace = sample => {
       const item = {...m,[field]:sample}
       changes?.set(item,{original:m,field})
+      // Round once per group, even when several parallel results change.
+      wireBytes ??= Buffer.byteLength(JSON.stringify(g.items))
+      wireBytes += Buffer.byteLength(JSON.stringify(sample))-Buffer.byteLength(JSON.stringify(value))
+      const projected = Math.ceil(wireBytes/4)
+      s.proxy.wireTokens += projected-g.tokens
+      g.tokens = projected
       return item
     }
     const raw = typeof value==='object' ? rawOutput?.(m,field) : undefined
@@ -143,25 +158,34 @@ function ingress(home,id,s,g,learn,protectedPrefix,changes,rawOutput) {
     }
     if (s.frozen) return m
     const pureRead = !failed && shellRead(call,m,value)
-    const stored = archiveOutput(home,id,s,bytes,{mcp:true,wire:true,failed,protectedPrefix,pureRead,
-      code:pureRead ? 0 : undefined})
-    if (!stored) return m
-    s.wire ??= {}
-    s.wire[key] = stored.target
-    return replace(stored.sample)
+    const offload = () => {
+      const stored = archiveOutput(home,id,s,bytes,{mcp:true,wire:true,failed,protectedPrefix,pureRead,
+        code:pureRead ? 0 : undefined})
+      if (!stored) return m
+      s.wire ??= {}
+      s.wire[key] = stored.target
+      return replace(stored.sample)
+    }
+    // Results can arrive in either order. Apply the read floor after sibling previews.
+    if (lookup.size>1 && pureRead && bytes.length<=TARGETED_READ_BYTES) {
+      reads.push([i,offload])
+      return m
+    }
+    return offload()
   })
-  g.tokens = size(g.items)
+  for (const [i,offload] of reads) projectedItems[i] = offload()
+  g.items = projectedItems
 }
 
 const maxRanges = 64
 // Policy lists summaries and work separately. Only map neighbors form a range.
-function eligibleRuns(meta,ids) {
+function eligibleRuns(meta,ids,maxChanges) {
   const allowed = new Set(ids)
   const runs = []
   for (let i=0; i<meta.length; i++) {
     if (!allowed.has(meta[i].id)) continue
     // Bound the notice at whole runs, keeping the last ID copyable.
-    if (runs.length===maxRanges) return 'Showing the first '+maxRanges+' runs. Eligible groups: '+runs.join(', ')
+    if (runs.length===maxChanges) return 'Showing the first '+maxChanges+' runs. Eligible groups: '+runs.join(', ')
     const first = meta[i].id
     while (i+1<meta.length && allowed.has(meta[i+1].id)) i++
     const last = meta[i].id
@@ -171,59 +195,123 @@ function eligibleRuns(meta,ids) {
 }
 
 const describe = ({id,kind,tokens,locked,active})=>({id,kind,tokens,locked,active,complete:!locked})
-export function project(home,id,format,items,{instance,request,guard='auto',model,window,changes,rawOutput}) {
+function authorizationFingerprint(s) {
+  const {history,wireTokens} = s.proxy
+  const cfg = policyConfig(s)
+  const {regime,rates,usableWindow,preset,cliff,cacheWriteMultiplier} = cfg
+  const {lambda} = controllerSettings(cfg)
+  const measured = history!=null && history===s.latestWireHistory
+  const effectiveTokens = effectiveLatest(s,wireTokens)
+  const eligibility = occupancyEligibility(cfg,effectiveTokens,s.brakingMargin || 0)
+  // New usage must trigger a fresh decision on replay. The response to a
+  // notice can still redeem it while its policy and pressure remain valid.
+  const scope = digest(JSON.stringify([history,regime,rates,usableWindow,preset,cliff,cacheWriteMultiplier,lambda,eligibility]))
+  const fingerprint = digest(JSON.stringify([scope,s.latest,measured,effectiveTokens]))
+  return {scope,effectiveTokens,fingerprint,eligibility}
+}
+export function invalidateStaleAuthorization(s) {
+  const view = s.proxy
+  if (view?.overrides) view.overrides = sessionSettings(s)
+  if (!view?.authorization && !view?.fingerprint) return
+  const current = authorizationFingerprint(s)
+  if (!view.fingerprint || view.scope!==current.scope ||
+      (view.authorization && !current.eligibility[view.authorization.trigger])) {
+    revokeAuthorization(s)
+  } else if (view.effectiveTokens===current.effectiveTokens) {
+    // Confirming the estimate (including the notice) is not another policy step.
+    if (s.outstanding===view.fingerprint) s.outstanding = current.fingerprint
+    view.fingerprint = current.fingerprint
+  }
+  return view.authorization
+}
+// A hook can announce a switch before the next wire request. A repeated
+// request alias still refers to the canonical model learned from its response.
+export function adoptProxyModel(s,model) {
+  const view = s.proxy
+  if (!model || model===view.requestedModel || normalizeModelId(model)===normalizeModelId(s.model)) return
+  recordHostSettings(s,{model})
+  view.requestedModel = model
+  // A response still in flight belongs to the old request and must not
+  // restore its model, price or limits after the handoff.
+  delete view.request
+  delete view.zeroRequestCost
+  revokeAuthorization(s)
+}
+export function project(home,id,format,items,{instance,request,guard='auto',model,window,autoCompactLimit,cost,cwd,
+    localUpstream=false,changes,rawOutput}) {
   const {groups,protectedPrefix} = groupWire(items,format,guard)
   const raw = new Map(groups.map(g=>[g.id,g.items]))
   let result, obsolete
   state(home,id,s=>{
     if (s.disabled) { result = items; return }
-    if (proxyActive(s) && s.proxy.instance!==instance) throw Error('Session bound to another proxy')
+    if (s.proxy && s.proxy.instance!==instance) {
+      if (proxyActive(s)) throw Error('Session bound to another proxy')
+      obsolete = clearProjection(s)
+    }
     const previous = s.proxy
     const nodes = replay(groups,s.edits)
     const turn = groups.findLast(g=>g.kind==='user')?.id
     const changed = turn!==previous?.turn
+    applyHostConfig(home,s,cwd)
+    // Compare successive request names so a repeated alias keeps the canonical
+    // model, billing card and cache observations learned from its response.
+    const requestedModel = recordHostSettings(s,{model,window,autoCompactLimit,cost},previous?.requestedModel)
+    // Start with this request's replay, then account for each restored or new preview.
+    s.proxy = {pid:process.pid,instance,request,requestedModel,format,guard,protectedPrefix,turn,localUpstream,wireTokens:sum(nodes)}
+    // Until a hook supplies the project, MCP must refresh the same trusted layers.
+    if (!s.configCwd) s.proxy.configCwd = process.cwd()
+    s.proxy.overrides = sessionSettings(s)
+    // Only this request's explicit zero overrides a catalog card echoed by the API or hook.
+    if (s.proxy.overrides.billingMode!=='metered' && isZeroCostCard(cost)) s.proxy.zeroRequestCost = s.cost
     if (!s.frozen && changed) {
       userTurn(s)
       s.strikes = 0
       delete s.outstanding
     }
-    if (typeof model==='string' && model.length<=256) s.model = model
-    if (Number.isSafeInteger(window) && window>0) s.window = window
     const seen = new Set(previous?.nodes.map(n=>n.id))
-    for (const g of nodes) ingress(home,id,s,g,!s.frozen && !seen.has(g.id),protectedPrefix,changes,rawOutput)
+    for (const g of nodes) {
+      ingress(home,id,s,g,!s.frozen && !seen.has(g.id),protectedPrefix,changes,rawOutput)
+    }
     const outgoing = nodes.flatMap(g=>g.items)
     const meta = nodes.map(describe)
-    const fingerprint = digest(JSON.stringify(meta))
+    const history = digest(JSON.stringify(meta))
     // The MCP process needs a bounded, integrity-checked copy of editable sources.
     const v = vault(home,id)
     let snapshot = previous?.snapshot
     const eligible = !s.frozen && guard!=='on' && meta.some(n=>!n.locked)
     if (!eligible) {
-      obsolete = snapshot
+      obsolete ??= snapshot
       snapshot = undefined
-    } else if (previous?.fingerprint!==fingerprint || !snapshot || !v.has(snapshot)) {
-      obsolete = snapshot
+    } else if (previous?.history!==history || !snapshot || !v.has(snapshot)) {
+      obsolete ??= snapshot
       snapshot = targetId('compact')
       const body = nodes.map(n=>n.locked ? null : raw.get(n.id) ?? n.items)
       v.put(snapshot,JSON.stringify(body),{transient:true})
     }
-    s.proxy = {pid:process.pid,instance,request,format,guard,protectedPrefix,turn,nodes:meta,fingerprint,snapshot}
-    if (previous?.fingerprint===fingerprint && previous.authorization)
-      s.proxy.authorization = previous.authorization
-    if (eligible && previous?.fingerprint!==fingerprint) {
-      const d = decide(s,meta)
+    Object.assign(s.proxy,{nodes:meta,history,snapshot,wireTokens:sum(meta)})
+    const retry = eligible && previous?.history===history && previous.fingerprint && authorizationFingerprint(s)
+    if (retry && retry.fingerprint===previous.fingerprint) {
+      Object.assign(s.proxy,retry,{authorization:previous.authorization})
+    } else if (eligible) {
       if (s.outstanding) {
-        s.strikes = (s.strikes || 0)+1
+        if (previous?.history!==history) s.strikes = (s.strikes || 0)+1
         delete s.outstanding
       }
-      if (d.shouldNotify && !(s.strikes>=2)) {
-        const {mode,authorizedIds,authorizedSummaryIds,authorizedWorkIds,foldOnlyAuthorized} = d
-        s.proxy.authorization = {mode,authorizedIds,authorizedSummaryIds,authorizedWorkIds,foldOnlyAuthorized}
+      const d = decide(s,meta,{quiet:s.strikes>=2})
+      // decide updates the estimator's braking margin for this very request.
+      Object.assign(s.proxy,authorizationFingerprint(s))
+      if (d.shouldNotify) {
+        const {mode,maxChanges,authorizedIds,authorizedSummaryIds,authorizedWorkIds,foldOnlyAuthorized} = d
+        const trigger = d.urgent ? 'urgent' : d.cliffTriggered ? 'cliff' : 'economic'
+        s.proxy.authorization = {mode,trigger,maxChanges,authorizedIds,authorizedSummaryIds,authorizedWorkIds,foldOnlyAuthorized}
         const notice = '<live_compact_notice>'+d.notice+
           ' Use live_compact_context replace with source="policy" and changes [{start_id,text}]. Put each ID or A..B in start_id. '+
-          eligibleRuns(meta,d.authorizedIds)+'</live_compact_notice>'
-        outgoing.push({role:'user',content:notice})
-        s.outstanding = fingerprint
+          'Use at most '+maxChanges+' changes. '+eligibleRuns(meta,d.authorizedIds,maxChanges)+'</live_compact_notice>'
+        const item = {role:'user',content:notice}
+        outgoing.push(item)
+        // A notice is its own wire group and never part of editable history.
+        s.proxy.noticeTokens = size([item])
+        s.outstanding = s.proxy.fingerprint
         s.notices = (s.notices || 0)+1
       }
     }
@@ -293,18 +381,21 @@ export function replaceRanges(home,id,s,args) {
   if (s.frozen) throw Error('Session frozen')
   const {nodes,snapshot,guard} = s.proxy
   if (guard==='on') throw Error('Append-only guard active')
-  const edits = ranges(nodes,args,s.preset || 'latest')
+  const edits = ranges(nodes,args,sessionSettings(s).preset)
   if (args.source!==undefined && !['manual','policy'].includes(args.source)) throw Error('Invalid edit source')
-  // Calls without a notice retain the original manual map-edit API. A
-  // pending notice stays scoped to this map even after a failed retry.
+  // Omitted source follows policy, even after a revocation or failed retry.
   const selected = edits.flatMap(e=>e.selected)
-  const decision = s.proxy.authorization
-  if (args.source==='policy' || (args.source!=='manual' && (decision || s.outstanding))) {
+  if (args.source!=='manual') {
+    // A hook or the upstream response may change the policy before the next request.
+    applyHostConfig(home,s)
+    const decision = invalidateStaleAuthorization(s)
     const allowed = new Set(decision?.authorizedIds)
     // Splitting a deletion across ranges must not conceal a gap in either
     // the authorized work sequence or the authorized summary sequence.
     const ids = selected.map(g=>g.id)
-    if (!decision || !ids.every(id=>allowed.has(id)) || !validateDeletionBoundary(decision,ids))
+    const limit = decision?.maxChanges ?? (['urgent','cliff'].includes(decision?.mode) ? MAX_FOLD_CHANGES : MAX_ECON_FOLD_CHANGES)
+    if (!decision || edits.length>limit ||
+        !ids.every(id=>allowed.has(id)) || !validateDeletionBoundary(decision,ids))
       throw Object.assign(Error('Policy boundary. Use consecutive authorized groups from the current notice.'),
         {appliedToHistory:false})
   }
@@ -317,7 +408,7 @@ export function replaceRanges(home,id,s,args) {
     ...(e.correction && {correction:true}),...(e.override && {override:true})
   }))
   const prior = new Map(nodes.map((n,i)=>[n.id,source[i]]))
-  const next = replay(nodes,replacements)
+  const next = replay(nodes,replacements,prior)
   const kept = next.map(n=>n.items ?? prior.get(n.id))
   const newSnapshot = targetId('compact')
   for (const [i,edit] of edits.entries()) {
@@ -337,10 +428,12 @@ export function replaceRanges(home,id,s,args) {
   v.put(newSnapshot,JSON.stringify(kept),{transient:true})
   s.proxy.snapshot = newSnapshot
   s.proxy.nodes = next.map(describe)
-  delete s.proxy.authorization
-  delete s.proxy.fingerprint
+  // Keep the in-flight wire measurement immutable until its usage arrives.
+  s.proxy.editedWireTokens = sum(next)
+  delete s.proxy.history
   s.edits ??= []
   s.edits.push(...replacements)
+  s.replacementCalls = (s.replacementCalls || 0)+1
   s.replacements = (s.replacements || 0)+edits.length
   const summaryTokens = replacements.reduce((total,r)=>total+tokens(r.text || ''),0)
   compacted(s,{kind:!summaryTokens ? 'delete' : summaries.length ? 'fold' : 'append',
@@ -351,12 +444,21 @@ export function replaceRanges(home,id,s,args) {
     changes:replacements.map(r=>({sources:r.ids,target:r.target,replacement:r.text===null ? null : r.target})),
     previousSnapshot:snapshot}
 }
+export function clearProjection(s) {
+  const snapshot = s.proxy?.snapshot
+  if (s.latestWireTokens!=null || s.edits?.length) delete s.latest
+  delete s.latestWireTokens
+  delete s.latestWireHistory
+  delete s.reportedLocal
+  delete s.proxy
+  delete s.outstanding
+  return snapshot
+}
 export function disconnect(home,id,instance) {
   let old
   state(home,id,s=>{
     if (s.proxy?.instance!==instance) return
-    old = s.proxy.snapshot
-    delete s.proxy
+    old = clearProjection(s)
   })
   if (old) vault(home,id).discardSnapshot(old)
 }

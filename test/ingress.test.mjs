@@ -95,10 +95,10 @@ test('only targeted reads qualify for protection, independently of shell approva
 test('clean reads keep 12 KiB below 65% and release the floor at the boundary',t=>{
   const home=temp(t), cap=12*1024, bytes=Buffer.alloc(cap,97)
   const read=(id,data=bytes)=>archive(home,id,data,{code:0,pureRead:true})
-  state(home,'s',s=>{s.window=100000;s.latest=64999})
+  state(home,'s',s=>{s.window=95000;s.latest=58499})
   assert.equal(read('s'),undefined)
   assert.ok(read('s',Buffer.alloc(cap+1,97)))
-  state(home,'s',s=>{s.latest=65000})
+  state(home,'s',s=>{s.latest=58500})
   assert.ok(read('s'))
   assert.equal(archive(home,'failed',bytes,{code:1,pureRead:true}),undefined)
   assert.ok(archive(home,'log',bytes,{code:0}))
@@ -135,10 +135,10 @@ test('latest anticipates the exact host pressure line only under prefix protecti
     ['signed',{proxy:{...proxy,protectedPrefix:true}},true],
     ['normal',{proxy},false],['off',{proxy:{...proxy,guard:'off',protectedPrefix:true}},false],
     ['paper',{preset:'paper-v1'},false],['experimental',{preset:'experimental'},false],
-    ['braking',{brakingMargin:30000,latest:968000},true]
+    ['braking',{brakingMargin:30000,latest:868000},true]
   ]) {
     state(home,id,s=>{
-      Object.assign(s,{window:1000000,latest:982000,...extra})
+      Object.assign(s,{window:950000,latest:882000,...extra})
       for(let i=0;i<20;i++) policy(s).onOffloadOutcome(true)
     })
     assert.equal(archive(home,id,Buffer.alloc(1999*4,97)),undefined,id)

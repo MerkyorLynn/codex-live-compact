@@ -1,12 +1,12 @@
-# Codex Live Compact v0.2.6
+# Codex Live Compact v0.3.0
 
 <p align="center">
-  <img src="docs/penro-v120-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.0 Capability Matrix" width="100%">
+  <img src="docs/penro-v120-parity-matrix.png" alt="Penro Loop v1.2.0 历史功能对照表" width="100%">
 </p>
 
-[English](README.en.md) · Penro Loop v1.2.0 · Node.js 20+ · 零第三方运行时依赖
+[English](README.en.md) · Penro Loop v1.2.1 · Node.js 20+ · 零第三方运行时依赖
 
-**v0.2.6 更新 · [#4](https://github.com/MerkyorLynn/codex-live-compact/issues/4) 和 [#5](https://github.com/MerkyorLynn/codex-live-compact/issues/5)** · Windows 检查已有私有目录时不再请求 `WRITE_DAC`，会话统计改为只读。本版还修复了信号退出时丢失输出、JSON 精度、多模态转发、长行回读和用量重复采样问题。升级后请重新运行 `codex-live-compact install`。
+**v0.3.0** 对齐 Penro Loop v1.2.1。本地和包月会话保留工具预览，仅在接近宿主压缩上限时提示折叠。代理按当前请求计入新增工具结果和已提交的替换。Windows 沿用原生 `icacls /save` 和 `/restore` 权限校验。升级后请重新运行 `codex-live-compact install`。
 
 ### 哪些会话支持自动归档
 
@@ -86,13 +86,15 @@ node bin/codex-live-compact.js doctor --json
 node bin/codex-live-compact.js proxy --port 0 --upstream https://api.openai.com/v1 --print-config
 ```
 
-将打印的 `[model_providers.live_compact_api]` 段加入所选主目录的 `config.toml`。在客户端环境设置 `OPENAI_API_KEY`，仅在需要时用 `codex -c 'model_provider="live_compact_api"'` 选择该提供商。打印配置不会改写文件。代理只监听 `127.0.0.1`，请仅在可信本机环境运行，并确认上游可接收提示和 API 凭据。代理拒绝 ChatGPT OAuth 域名和重定向。上游使用 HTTPS，本机回环提供商也可用 HTTP。
+将打印的 `[model_providers.live_compact_api]` 段加入所选主目录的 `config.toml`。在客户端环境设置 `OPENAI_API_KEY`，仅在需要时用 `codex -c 'model_provider="live_compact_api"'` 选择该提供商。打印配置不会改写文件。代理只监听 `127.0.0.1`，请仅在可信本机环境运行，并确认上游可接收提示和 API 凭据。代理拒绝 ChatGPT OAuth 域名和重定向。上游建议使用 HTTPS。在可信网络中，`127.0.0.1` 及以下运行时名称也可用 HTTP。
+
+`ollama`、`vllm`、`lmstudio`、`llamacpp`、`llama-server`、`sglang`、`mlx`、`localai` 可直接用作服务名，也可带 `.local`、`.internal` 或 `.lan` 后缀。自动计费模式下，HTTP 和 HTTPS 均将这些服务识别为本地端点。HTTP 会明文传输提示和凭据。
 
 支持无状态 POST 请求 `/v1/responses` 的 `input[]` 和 `/v1/chat/completions` 的 `messages[]`，最大 32 MiB。其他客户端应通过 `X-Live-Compact-Session` 传递与 MCP 线程相同的 ID。每段会话使用独立 ID，每次发送完整历史。暂不支持服务端托管的历史、WebSocket 和压缩请求体。各提供商对 Codex 专用工具的支持可能不同。
 
-启动前可设置 `CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD`。默认 `auto` 扫描完整请求，锁定从开头到最后一个带签名、加密或已遮蔽的推理标记的分组。跨越该边界的调用与结果整组锁定。只有边界之后的安全分组可替换或生成预览。`on` 锁定整个请求，已有投影也会跳过。`off` 可选择含签名片段，可能导致上游签名校验失败。始终保留系统指令与当前用户请求，工具调用及结果只能整组处理。提示只发往上游，连续两次被拒绝或忽略后暂停。
+启动前可设置 `CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD`。默认 `auto` 扫描完整请求，锁定从开头到最后一个带签名、加密或已遮蔽的推理标记的分组。跨越该边界的调用与结果整组锁定。只有边界之后的安全分组可替换或生成预览。`on` 锁定整个请求，已有投影也会跳过。`off` 可选择含签名片段，可能导致上游签名校验失败。始终保留系统指令与当前用户请求，工具调用及结果只能整组处理。提示只发往上游。连续两次被拒绝或忽略后暂停常规提示，紧急制动仍然生效。
 
-响应策略提示时，使用 `"source":"policy"` 和提示中列出的分组 ID，每段范围都必须获得当前提示授权。显式指定 `"source":"manual"` 可独立选择可编辑分组，锁定分组仍受保护。省略来源时优先遵守当前提示，未收到提示时沿用手动编辑方式。
+响应策略提示时，使用 `"source":"policy"` 和提示中列出的分组 ID，每段范围都必须获得当前提示授权。显式指定 `"source":"manual"` 可独立选择可编辑分组，锁定分组仍受保护。省略 `source` 时必须有有效的策略授权，重试时也一样。
 
 ## 会话控制
 
@@ -111,8 +113,8 @@ node bin/codex-live-compact.js stats --session ID
 {"action":"disable"}
 {"action":"enable"}
 {"action":"map"}
-{"action":"replace","changes":[{"start_id":"GROUP_A","end_id":"GROUP_B","text":"Tests passed. Keep the reviewed API."}]}
-{"action":"fold","changes":[{"start_id":"SUMMARY_A","text":null},{"start_id":"SUMMARY_B","text":"Merged findings and next steps"}]}
+{"action":"replace","source":"manual","changes":[{"start_id":"GROUP_A","end_id":"GROUP_B","text":"Tests passed. Keep the reviewed API."}]}
+{"action":"fold","source":"manual","changes":[{"start_id":"SUMMARY_A","text":null},{"start_id":"SUMMARY_B","text":"Merged findings and next steps"}]}
 ```
 
 请用 `map` 返回的 ID。区间包含两端，互不重叠，以当前投影视图为准。单个 `start_id` 选择一组。`"start_id":"A..B"` 等价于 `"start_id":"A","end_id":"B"`，同一区间只用一种写法。`text: null` 删除所选片段。用 `read` 读取返回的归档目标可追溯原文。代理在后续匹配的请求上应用映射，绝不改写 rollout JSONL。冻结保留已有摘要和预览，新内容原样传递。两种模式均可用 checkpoint 保存结构化锚点，传入 target 即可加载。纯钩子模式下 fold 返回 `mode: "append-only-hook"` 和实际保存结果。
@@ -121,18 +123,33 @@ node bin/codex-live-compact.js stats --session ID
 
 ## 策略与存储
 
+### 窗口与计费设置
+
+Codex 上报的可用窗口已经扣除预留量。在 `Total` 模式下，原生自动压缩上限为原始窗口的 90%，上报的可用窗口和 `model_auto_compact_token_limit` 都可以进一步降低上限。原始窗口为 272,000 token 时，上报值为 258,400，即使配置了 245,000，上限仍为 244,800。原始窗口为 275,000 时，上报值为 261,250，默认上限为 247,500，配置 245,000 后降至 245,000。
+
+只有 `$CODEX_HOME/config.toml` 可以选择 `profile` 和 `model_provider` 并授予项目信任。受信任项目的 `.codex/config.toml` 可覆盖窗口和自动压缩限额，离工作目录越近的设置优先级越高。Codex 上报可用窗口时，Live Compact 将其除以 0.95 并四舍五入，再与配置的原始窗口取较小值。只有一项时使用该项，两者都缺失时按原始窗口 128,000 token 计算。
+
+- `CODEX_LIVE_COMPACT_USABLE_WINDOW` 可进一步降低上限，支持 `200000`、`200k` 和 `0.5m` 等写法。该设置最低按 4,096 token 计算，无法提高宿主上限。
+- `CODEX_LIVE_COMPACT_BILLING_MODE` 支持 `auto`（默认）、`metered`、`local` 和 `flat`。自动模式依据提供商标识、`openai_base_url` 或 `base_url`、代理上游和零价费率卡判断，即使显式提供费率也会识别本地路由。若本地中转连接按量计费的 API，可指定 `metered`。
+- 本地和包月模式的 L3 租金为零，L1 预览、手动编辑和紧急制动仍然生效。未列名云模型默认使用 `λ = 2` 并提示保留关键事实。已采样至少三次且累计缓存读取为零时，`λ` 提高到 `3`。
+- 除 `paper-v1` 外，常规 L3 需要同时满足窗口占用和预计净释放量下限，显式费率也受 L3 固定成本和返工成本的门槛约束。提交替换后暂停累计租金八个策略步骤，紧急制动时也不计租金。每批常规策略替换最多 4 个范围，紧急制动或阶梯价格提示最多 8 个。
+- 对相同历史，代理使用扣除一次性提示后的实测输入量。历史改变时只沿用供应商额外开销的正向差额，重新连接后按实际请求重新估算。执行策略编辑前，代理会复核计费模式、费率、窗口、预设、λ 和触发提示的占用量门槛。
+- `stats` 中的 `replacementCalls` 统计成功调用次数，`replacements` 统计替换范围数。调用 `fold` 或 `replace` 时请省略所有读取字段，调用 `read` 或 `find` 时请省略所有编辑字段。空数组也算已提供字段。
+
+### 预设与存储
+
 | 行为维度 | `latest`（默认 / `vnext`） | `paper-v1`（论文冻结基线） | `experimental`（可选实验） |
 | --- | --- | --- | --- |
 | 归档与文件重读识别 | 识别读取与搜索操作数，过滤报错调用与非读命令（支持 Windows 盘符/UNC 与 POSIX 转义） | 论文版路径匹配策略 | 同 `latest` |
 | 摘要折叠估算 | 纯摘要折叠与混合折叠独立预测比率（计入 `<penro_directory>` 目录保留开销） | 单一有界保留比率 | 同 `latest` |
 | 宽泛检索（`find`） | 默认返回前 20 条匹配并附带 `narrowingHint` 收窄提示 | 默认返回前 20 条 | 同 `latest` |
 | 首次活动工作触发与调优 | 可配置（`activeWorkHysteresis` 默认 `2.0×`；DeepSeek Flash 默认 `λ = 2`） | 严格固定为 `2.0×`、`λ = 1` | 同 `latest` |
-| 归档回访反馈 | 上一轮执行过策略评估且没有归档未命中时，历史未命中惩罚衰减 10% | 主线累计比率（分母有界） | 按用户轮去重并随时间衰减，安静轮次 `τ` 平滑回落 |
+| 归档回访反馈 | 累计归档未命中次数，压缩次数分母有上限 | 主线累计比率（分母有界） | 按用户轮去重并随时间衰减，安静轮次 `τ` 平滑回落 |
 | 输出过期与驻留步数 | 主线复用周期 `τ` 与轮次过期 | 主线复用周期 `τ` 与轮次过期 | 按压缩间隔估算驻留步数，维护 256 条会话滑动窗口 |
 | 摘要事实修正（Layer 2 代理模式） | 主线原位替换 | 主线原位替换 | 支持单条摘要尾部追加更正（`correction: true`）与原位重写（`override: true`） |
 
 - 默认 `latest`，别名 `vnext`。`paper-v1` 使用论文设置。`experimental` 对延迟回读和历史未命中反馈进行衰减，从压缩间隔学习携带步数。切换预设重置学习状态，保留已提交的历史映射。
-- Layer 1 在实测输入达到可用窗口的 72%，或输入加制动余量达到 85% 时提醒保存检查点。仅 `PostCompact` 重置提醒。技能仅在出现 `[shadow:...]`、`<penro_directory>` 或用户明确询问 Live Compact 时触发。
+- Layer 1 在实测输入达到可用窗口的 72%，或输入加制动余量达到 85% 时提醒保存检查点。使用 `paper-v1` 的本地和包月会话进入制动区后才提示。仅 `PostCompact` 重置提醒。技能仅在出现 `[shadow:...]`、`<penro_directory>` 或用户明确询问 Live Compact 时触发。
 - 只读保护适用于成功的定向 `cat`、`sed`、`nl`、`head`、`tail`、`jq`、`awk`、`grep` 和 `rg`。构建、测试日志和大文件继续按原策略判断。前缀受保护时，`latest` 会预留制动余量与 16,000 token 中的较大值。若加入新输出将达到这条线，可提前归档大结果，已锁定历史保持原样。
 - `recallHits` 记录成功取回正文的调用次数。策略反馈对每个来源每轮只计一次，每轮最多 256 个来源。目录读取、空结果和失败查询均不计入。
 - 窗口压力采用提供商用量。控制器计算前缀缓存失效、写入溢价、阶梯价格、复用和回读成本。`src/penro-rates.js` 中的参考价格和系列估值用于决策。没有精确计数时，可见文本与入口节省按每四字节一个 token 估算，未扣除回读、提示和模型请求成本。
@@ -184,4 +201,4 @@ node bin/codex-live-compact.js stats --session ID
 
 `npm test` · `npm run audit:pack` · `npm pack --dry-run`
 
-原创代码采用 [MIT](LICENSE)。Penro 策略改编自向近（Xiangjin Xie）的 [Penro Loop v1.2.0](https://github.com/muzhi-xie/penro-loop)，[arXiv:2612.27532](https://arxiv.org/abs/2612.27532)，遵循 [Apache-2.0](LICENSE-PENRO)。详见 [NOTICE](NOTICE)。
+原创代码采用 [MIT](LICENSE)。Penro 策略改编自向近（Xiangjin Xie）的 [Penro Loop v1.2.1](https://github.com/muzhi-xie/penro-loop)，[arXiv:2612.27532](https://arxiv.org/abs/2612.27532)，遵循 [Apache-2.0](LICENSE-PENRO)。详见 [NOTICE](NOTICE)。

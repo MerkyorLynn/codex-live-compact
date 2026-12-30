@@ -52,7 +52,7 @@ test('feedback keeps the first 256 sources without re-admitting earlier pages',(
   assert.equal(policy(s).est.archiveMisses,257)
 })
 
-test('latest ages misses only after a quiet evaluated turn, preserving other presets',()=>{
+test('only experimental ages archive misses and recovers tau on quiet turns',()=>{
   for (const preset of ['latest','vnext','paper-v1','experimental']) {
     const s={preset}
     const est=()=>policy(s).est
@@ -68,9 +68,9 @@ test('latest ages misses only after a quiet evaluated turn, preserving other pre
     assert.equal(est().archiveMisses,experimental?0.9**2:1)
     decide(s,[])
     userTurn(s)
-    assert.equal(est().archiveMisses,experimental?0.9**3:preset==='paper-v1'?1:0.9)
+    assert.equal(est().archiveMisses,experimental?0.9**3:1)
     assert.equal(est().doneCompactions,experimental?2*0.9**3:2)
-    if (preset==='paper-v1') assert.equal(est().tau,tau)
+    if (!experimental) assert.equal(est().tau,tau)
     else assert.ok(est().tau<tau && est().tau>est().baseTau)
   }
 })

@@ -5,8 +5,10 @@ import { StringDecoder } from 'node:string_decoder'
 import { once } from 'node:events'
 import { session, state } from './shadow.js'
 import { fieldSpan, members } from './json-spans.js'
-import { project, disconnect } from './projection.js'
-import { normalizeUsage, recordUsage } from './telemetry.js'
+import { project, disconnect, invalidateStaleAuthorization } from './projection.js'
+import { hookSettings, normalizeCost, usageCounts, recordUsage } from './telemetry.js'
+import { policy } from './session-policy.js'
+import { isLocalEndpointUrl, isLocalProviderId, isLocalRuntimeHost } from './penro-rates.js'
 
 export const loopback = '127.0.0.1'
 const limit = 32*1024**2
@@ -15,9 +17,9 @@ export function upstreamURL(value='https://api.openai.com/v1') {
   const url = new URL(value)
   const host = url.hostname.toLowerCase().replace(/\.+$/,'')
   if (/(^|\.)chatgpt\.com$/.test(host) || host==='chat.openai.com') throw Error(oauth)
-  if (url.username || url.password || url.search || url.hash ||
-      (url.protocol!=='https:' && !(url.protocol==='http:' && host===loopback)))
-    throw Error('Use a fixed HTTPS API base URL without credentials, query or fragment. HTTP is loopback only.')
+  const localHttp = url.protocol==='http:' && (host===loopback || isLocalRuntimeHost(url.hostname))
+  if (url.username || url.password || url.search || url.hash || (url.protocol!=='https:' && !localHttp))
+    throw Error('Use a fixed HTTPS API base URL without credentials, query or fragment. HTTP requires loopback or a supported local runtime name.')
   url.pathname = url.pathname.replace(/\/+$/,'')+'/'
   return url
 }
@@ -35,22 +37,60 @@ function identity(headers,body) {
 // A bounded observer alongside the original byte stream. Never delay SSE for a full response.
 export function usageObserver(sse) {
   const decoder = new StringDecoder('utf8')
-  let pending = '', data = [], length = 0, oversized = false, sample
+  let pending = '', data = [], length = 0, oversized = false, sample, counts
+  let first = true, afterCR = false
+  let localProvider, localEndpoint, eventName, terminal = false
   function parse(text) {
+    if (text==='[DONE]') { terminal = true; return }
     try {
       const event = JSON.parse(text)
       const payload = event.response ?? event
-      const usage = normalizeUsage(payload.usage)
-      if (usage && (!event.type || event.type==='response.completed' || event.type==='response.done'))
-        sample = {usage,model:payload.model,window:payload.model_context_window}
+      const type = event.type ?? eventName
+      const failed = type==='response.failed' || type==='response.cancelled' || type==='response.canceled'
+      const responseEnd = type==='response.completed' || type==='response.done' || type==='response.incomplete' || failed
+      const chat = !type || type==='message' || type==='chat.completion.chunk'
+      if (!responseEnd && !chat && type!=='response.created' && type!=='response.in_progress') return
+      // Chat can send the final usage separately, after finish_reason with choices: [].
+      const finished = chat && Array.isArray(event.choices) && event.choices.some(c=>c?.finish_reason!=null)
+      const raw = responseEnd || (chat && (!sse || finished || !event.choices?.length))
+        ? payload.usage ?? event.usage : undefined
+      // Combine cumulative frames before a transport write can expose the sample.
+      const next = raw && usageCounts(raw)
+      if (next && counts) {
+        for (const key of ['input_tokens','output_tokens']) next[key] ||= counts[key]
+        for (const key of ['cached_input_tokens','reasoning_output_tokens']) next[key] = Math.max(counts[key],next[key])
+      }
+      if (next) counts = next
+      const usage = next?.input_tokens ? next : undefined
+      const cost = normalizeCost(payload.cost ?? event.cost)
+      if (failed && !usage && !cost) return
+      if (responseEnd || finished || usage) terminal = true
+      const {model,window,autoCompactLimit} = hookSettings(payload)
+      const requestId = payload.request_id ?? payload.requestId ?? event.request_id ?? event.requestId
+      const responseId = payload.response_id ?? payload.responseId ?? payload.id ?? event.response_id ?? event.responseId
+      const provider = payload.model_provider ?? payload.provider
+      const baseUrl = payload.openai_base_url ?? payload.base_url
+      // Retain a billing hint only. A reported endpoint cannot change the transport.
+      if (typeof provider==='string' && provider.length<=256 && provider.trim()) localProvider = isLocalProviderId(provider)
+      if (typeof baseUrl==='string' && URL.canParse(baseUrl)) localEndpoint = isLocalEndpointUrl(baseUrl)
+      const localRoute = localProvider===undefined && localEndpoint===undefined ? undefined : !!(localProvider || localEndpoint)
+      // Settings, pricing and usage may arrive independently and in either order.
+      if (!usage && !cost && !model && !window && !autoCompactLimit && localRoute===undefined &&
+          requestId==null && responseId==null) return
+      sample = {usage:usage ?? sample?.usage,cost:cost ?? sample?.cost,model:model ?? sample?.model,
+        window:window ?? sample?.window,autoCompactLimit:autoCompactLimit ?? sample?.autoCompactLimit,
+        localRoute,requestId:requestId ?? sample?.requestId,responseId:responseId ?? sample?.responseId}
     } catch { /* keep forwarding non-JSON events */ }
   }
   function line(value) {
     if (!value) {
       if (!oversized && data.length) parse(data.join('\n'))
       data = []
+      eventName = undefined
       oversized = false
       length = 0
+    } else if (value.startsWith('event:')) {
+      eventName = value.slice(6).trim()
     } else if (value.startsWith('data:')) {
       length+=value.length
       if (length>limit) oversized = true
@@ -58,16 +98,23 @@ export function usageObserver(sse) {
     }
   }
   function feed(text) {
-    pending+=text
-    if (sse) {
-      const lines = pending.split(/\r?\n/)
+    if (sse && text) {
+      if (first && text.startsWith('\uFEFF')) text = text.slice(1)
+      first = false
+      // Dispatch CR immediately, then consume a split CRLF's LF exactly once.
+      if (afterCR && text.startsWith('\n')) text = text.slice(1)
+      afterCR = text.endsWith('\r')
+      const lines = (pending+text).split(/\r\n|[\r\n]/)
       pending = lines.pop()
       for (const value of lines) line(value)
-    }
+    } else pending+=text
     if (pending.length>limit) { pending=''; oversized=true }
   }
   return {
-    push:bytes=>feed(decoder.write(bytes)),
+    push(bytes) {
+      feed(decoder.write(bytes))
+      if (terminal) return sample
+    },
     finish() {
       feed(decoder.end())
       if (sse) { line(pending); line('') }
@@ -122,6 +169,7 @@ function spliceProjection(source,{array,spans,positions,outputSpan},projected,ch
 
 export function createProxy({home,upstream,guard=process.env.CODEX_LIVE_COMPACT_APPEND_ONLY_GUARD || 'auto'}) {
   const base = upstreamURL(upstream)
+  const localUpstream = isLocalEndpointUrl(base.href)
   if (!['auto','on','off'].includes(guard)) throw Error('Guard must be auto, on or off')
   const instance = randomUUID(), sessions = new Set()
   const server = http.createServer(async (req,res)=>{
@@ -132,7 +180,7 @@ export function createProxy({home,upstream,guard=process.env.CODEX_LIVE_COMPACT_
       return reject(res,403,oauth)
     if (h['content-encoding'] && h['content-encoding']!=='identity') return reject(res,415,'Send plain JSON')
     const request = randomUUID()
-    let id, encoded
+    let id, encoded, requestCost, requestId
     try {
       const chunks = []
       let length = 0
@@ -148,6 +196,8 @@ export function createProxy({home,upstream,guard=process.env.CODEX_LIVE_COMPACT_
       if (body.previous_response_id || body.conversation || !Array.isArray(body[field]))
         return reject(res,400,'Use stateless input[] or messages[] without server-side conversation state')
       id = identity(h,body)
+      requestCost = normalizeCost(body.cost)
+      requestId = body.request_id ?? body.requestId ?? body.request?.id
       const changes = new WeakMap()
       let index
       const wire = ()=>index ??= indexWire(source,field,body[field])
@@ -155,8 +205,8 @@ export function createProxy({home,upstream,guard=process.env.CODEX_LIVE_COMPACT_
         const {start,end} = wire().outputSpan(item,key)
         return source.slice(start,end)
       }
-      const projected = project(home,id,field,body[field],{instance,request,guard,changes,rawOutput,
-        model:body.model,window:body.model_context_window})
+      const projected = project(home,id,field,body[field],{instance,request,guard,changes,rawOutput,localUpstream,
+        model:body.model,window:body.model_context_window,autoCompactLimit:body.model_auto_compact_token_limit,cost:requestCost})
       sessions.add(id)
       encoded = projected===body[field] ? original : Buffer.from(spliceProjection(source,wire(),projected,changes))
     } catch (e) {
@@ -175,23 +225,43 @@ export function createProxy({home,upstream,guard=process.env.CODEX_LIVE_COMPACT_
         return reject(res,502,'API redirects are disabled')
       }
       const type = upstreamResponse.headers['content-type'] || 'application/json'
-      const observer = usageObserver(type.includes('text/event-stream'))
+      const observer = usageObserver(/^\s*text\/event-stream\s*(?:;|$)/i.test(type))
       const responseHeaders = {'content-type':type,'cache-control':'no-store'}
       for (const name of ['content-encoding','x-request-id','retry-after'])
         if (upstreamResponse.headers[name]) responseHeaders[name] = upstreamResponse.headers[name]
       if (res.destroyed) return upstreamResponse.destroy()
       res.writeHead(status,responseHeaders)
+      let applied
+      function flush(sample) {
+        if (status>=300 || !sample || sample===applied) return
+        // A later frame can add a price or limit, but this request has only one usage sample.
+        const usage = applied?.usage===sample.usage ? undefined : sample.usage
+        requestId ??= sample.requestId ?? upstreamResponse.headers['x-request-id']
+        // Anonymous usage frames from this transport share one request.
+        if (usage && sample.responseId==null) requestId ??= request
+        const ids = {requestId,responseId:sample.responseId}
+        state(home,id,s=>{
+          if (s.disabled || s.proxy?.instance!==instance || s.proxy.request!==request) return
+          const cost = s.proxy.zeroRequestCost ?? sample.cost ?? requestCost
+          if (!recordUsage(s,usage,sample.model,sample.window,sample.autoCompactLimit,cost,s.proxy.requestedModel,ids)) return
+          if (sample.localRoute!==undefined) s.reportedLocal = sample.localRoute
+          if (usage) {
+            s.latestWireTokens = s.proxy.wireTokens + (s.proxy.noticeTokens || 0)
+            s.latestWireHistory = s.proxy.history
+          }
+          invalidateStaleAuthorization(s)
+          if (!s.frozen && (sample.cost || sample.window || sample.autoCompactLimit ||
+              sample.localRoute!==undefined || s.policy?.cfg?.model!==s.model)) policy(s)
+        })
+        applied = sample
+      }
       try {
         for await (const chunk of upstreamResponse) {
-          observer.push(chunk)
+          // The client can redeem a grant or close the connection on this very write.
+          flush(observer.push(chunk))
           if (!res.write(chunk)) await once(res,'drain',{signal:AbortSignal.timeout(30000)})
         }
-        const sample = observer.finish()
-        if (status<300 && sample) {
-          state(home,id,s=>{
-            if (!s.disabled && s.proxy?.instance===instance && s.proxy.request===request) recordUsage(s,sample.usage,sample.model,sample.window)
-          })
-        }
+        flush(observer.finish())
         res.end()
       } catch { res.destroy() }
     })

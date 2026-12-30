@@ -1,18 +1,53 @@
-// Penro Loop v1.2.0, Xiangjin Xie (muzhi-xie/penro-loop). Apache-2.0.
+// Penro Loop v1.2.1, Xiangjin Xie (muzhi-xie/penro-loop). Apache-2.0.
 // Adapted for Codex Live Compact. See NOTICE and LICENSE-PENRO.
 import { POLICY_PRIORS, SessionEstimators } from './penro-estimators.js';
 export { POLICY_PRIORS, SessionEstimators } from './penro-estimators.js';
-import { policySettings } from './penro-presets.js';
+import { policySettings, fidelityContract } from './penro-presets.js';
+import { resolvePriceRates, resolveDefaultLambda } from './penro-rates.js';
+
+export const POST_FOLD_GAP = 8;
+export const MAX_ECON_FOLD_CHANGES = 4;
+export const MAX_FOLD_CHANGES = 8;
+
+export function economicOccupancyFloor(usableWindow) {
+    return Math.min(Math.floor(0.45 * usableWindow), Math.min(96000, 16000 + Math.floor(0.08 * usableWindow)));
+}
+// Hysteresis limits new notices. Redemption checks the same occupancy thresholds
+// without charging rent or advancing the controller a second time.
+export function occupancyEligibility(cfg, tokens, margin, preset = cfg.preset) {
+    const {usableWindow, cliff, cliffMultiplier = POLICY_PRIORS.DEFAULT_CLIFF_MULT} = cfg;
+    return {
+        urgent: usableWindow - tokens <= margin,
+        economic: preset === 'paper-v1' || tokens >= economicOccupancyFloor(usableWindow),
+        cliff: cliff !== undefined && cliff < usableWindow && cliffMultiplier > 1 && cliff - tokens <= margin
+    };
+}
+export function minEconomicRelief(usableWindow) {
+    return Math.min(Math.floor(0.20 * usableWindow), Math.max(12000, Math.min(32000, Math.floor(0.04 * usableWindow))));
+}
+// Standalone cost calculations can receive a host tuple before session normalization.
+function accountingRates(rates) {
+    if (rates[1] > 0) return rates;
+    const [input, cacheRead, output] = rates;
+    return resolvePriceRates(undefined, undefined, {input, cacheRead, output});
+}
+export function controllerSettings(cfg) {
+    const unlisted = cfg.regime === 'unlisted_cloud';
+    const lambda = unlisted ? (cfg.uncachedObserved ? 3 : 2) : resolveDefaultLambda(cfg.model);
+    const settings = policySettings(cfg, lambda);
+    settings.fidelityContract = settings.preset !== 'paper-v1' && (cfg.fidelityContract ?? unlisted);
+    // The paper preset normally ignores custom rent. Unmetered routes have no billable rent.
+    if (cfg.regime === 'local' || cfg.regime === 'flat') settings.rentCost = () => 0;
+    return settings;
+}
 export function computeFixedCompactionCost(rates, cacheWriteMultiplier, inputAfter, compactOutputTokens, suffixRewriteTokens) {
-    const [rIn, rCached, rOut] = rates;
-    const rC = Math.max(1e-9, rCached);
+    const [rIn, rC, rOut] = accountingRates(rates);
     const kOut = rOut / rC;
-    const kRewrite = Math.max(0, (rIn * cacheWriteMultiplier - rCached) / rC);
+    const kRewrite = Math.max(0, (rIn * cacheWriteMultiplier - rC) / rC);
     return Math.max(1, Math.round(Math.max(0, inputAfter) + kOut * compactOutputTokens + kRewrite * suffixRewriteTokens));
 }
 export function computeReworkCost(rates, cacheWriteMultiplier, latestTokens, itemTokens = 0) {
-    const [rIn, rCached, rOut] = rates;
-    const rC = Math.max(1e-9, rCached);
+    const [rIn, rC, rOut] = accountingRates(rates);
     const kOut = rOut / rC;
     const kIn = rIn * cacheWriteMultiplier / rC;
     const kRewrite = Math.max(0, kIn - 1);
@@ -27,16 +62,15 @@ export function shouldOffloadMeasuredIngress(rates, cacheWriteMultiplier, latest
     const floorBase = measuredPreviewFloorBase(actualPreviewTokens, contentPreviewTokens);
     if (totalTokens < 2 * floorBase) return false;
     const kRt = computeReworkCost(rates, cacheWriteMultiplier, latestTokens, Math.min(totalTokens, readHardCap));
-    const rC = Math.max(1e-9, rates[1]);
-    const carryFactor = rates[0] * cacheWriteMultiplier / rC + Math.max(0, carryCalls);
+    const [rIn, rC] = accountingRates(rates);
+    const carryFactor = rIn * cacheWriteMultiplier / rC + Math.max(0, carryCalls);
     return D * carryFactor > Math.max(0, Math.min(1, qOffload)) * kRt;
 }
 export function computeBashIngressThreshold(rates, cacheWriteMultiplier, latestTokens, carryCalls, previewTokens, qOffload = POLICY_PRIORS.INIT_OFFLOAD_ALPHA / (POLICY_PRIORS.INIT_OFFLOAD_ALPHA + POLICY_PRIORS.INIT_OFFLOAD_BETA), readHardCap = POLICY_PRIORS.DEFAULT_READ_HARD_CAP) {
-    const [rIn, rCached] = rates;
-    const rC = Math.max(1e-9, rCached);
+    const [rIn, rC] = accountingRates(rates);
     const kRt = computeReworkCost(rates, cacheWriteMultiplier, latestTokens, POLICY_PRIORS.DEFAULT_RELOAD_SLICE_TOKENS);
     const carryFactor = rIn * cacheWriteMultiplier / rC + Math.max(0, carryCalls);
-    const raw = previewTokens + Math.max(0, Math.min(1, qOffload)) * kRt / Math.max(1e-9, carryFactor);
+    const raw = previewTokens + Math.max(0, Math.min(1, qOffload)) * kRt / carryFactor;
     return Math.min(readHardCap, Math.max(2 * previewTokens, Math.round(raw)));
 }
 export function inventoryContext(nodes) {
@@ -99,6 +133,7 @@ export class PolicyController {
     rentSummary = 0;
     rentMixed = 0;
     justCompacted = false;
+    postFoldRemaining = 0;
     lastUrgentHeadroom;
     lastCliffHeadroom;
     activeSplitUnlocked = false;
@@ -106,8 +141,8 @@ export class PolicyController {
     foldOnlyLatch = false;
     emergencyTailStartId;
     constructor(cfg){
-        this.cfg = cfg;
-        this.settings = policySettings(cfg);
+        this.settings = controllerSettings(cfg);
+        this.cfg = {...cfg, lambda: this.settings.lambda, fidelityContract: this.settings.fidelityContract};
         this.est = new SessionEstimators(this.settings.preset);
     }
     getCarrySteps() {
@@ -120,7 +155,7 @@ export class PolicyController {
         this.est.registerReread(registeredAt);
     }
     updateConfig(cfg) {
-        const settings = policySettings({
+        const settings = controllerSettings({
             ...cfg,
             preset: cfg.preset ?? this.settings.preset
         });
@@ -128,7 +163,7 @@ export class PolicyController {
         this.settings = settings;
         if (cfg.usableWindow !== this.cfg.usableWindow) this.lastUrgentHeadroom = undefined;
         if (cfg.cliff !== this.cfg.cliff) this.lastCliffHeadroom = undefined;
-        this.cfg = cfg;
+        this.cfg = {...cfg, lambda: settings.lambda, fidelityContract: settings.fidelityContract};
     }
     updateRates(rates) {
         this.cfg = {
@@ -170,7 +205,9 @@ export class PolicyController {
     }
     onCompacted(ev) {
         this.justCompacted = true;
-        const reset = ev.kind === 'native' || ev.kind === 'append' && ev.removedTokens === 0 && ev.summaryTokens === 0;
+        const emptyAppend = ev.kind === 'append' && ev.removedTokens === 0 && ev.summaryTokens === 0;
+        const reset = ev.kind === 'native' || emptyAppend;
+        this.postFoldRemaining = emptyAppend ? 0 : POST_FOLD_GAP;
         if (ev.kind !== 'native') this.est.observeCompaction(ev);
         else this.est.observeCompaction({
             kind: 'append',
@@ -196,10 +233,11 @@ export class PolicyController {
         this.lastUrgentHeadroom = undefined;
         this.lastCliffHeadroom = undefined;
     }
-    decide(nodes, latestTokens) {
+    decide(nodes, latestTokens, {quiet = false, postCompaction = false} = {}) {
         // The inventory check below can clear the latch before authorization.
         if (this.foldOnlyLatch) this.revokeActiveSplit();
-        const postCompactionCooldown = this.justCompacted;
+        postCompaction ||= this.justCompacted || this.postFoldRemaining > 0;
+        if (this.postFoldRemaining > 0) this.postFoldRemaining--;
         this.justCompacted = false;
         const readHardCap = this.cfg.readHardCapTokens ?? POLICY_PRIORS.DEFAULT_READ_HARD_CAP;
         const cw = this.cfg.cacheWriteMultiplier ?? 1;
@@ -208,10 +246,22 @@ export class PolicyController {
         const tau = this.est.getTau();
         const { gMean, gP90, gMax } = this.est.getStepStats();
         const brakingMargin = this.est.getBrakingMargin(this.cfg.usableWindow, readHardCap);
-        const [rInRate, rCachedRate, rOutRate] = this.cfg.rates;
-        const rCEff = Math.max(1e-9, rCachedRate);
-        const kInReload = rInRate * cw / rCEff;
-        const kRewriteRate = Math.max(0, kInReload - 1);
+        const hardHeadroom = this.cfg.usableWindow - latestTokens;
+        const { preset, lambda, rentCost } = this.settings;
+        const eligible = occupancyEligibility(this.cfg, latestTokens, brakingMargin, preset);
+        const hardUrgent = eligible.urgent && (this.lastUrgentHeadroom === undefined || hardHeadroom <= this.lastUrgentHeadroom - Math.max(POLICY_PRIORS.USER_TURN_PADDING, Math.round(gP90)) || hardHeadroom <= gMax + POLICY_PRIORS.USER_TURN_PADDING);
+        const freezeRent = postCompaction;
+        const routine = !quiet && !postCompaction && eligible.economic;
+        const minRelief = preset === 'paper-v1' ? 0 : minEconomicRelief(this.cfg.usableWindow);
+
+        // Only fixed and rework barriers use the L3 clamp. Marginal rewrites use the actual card.
+        const [rInRate, rCachedRate, rOutRate] = accountingRates(this.cfg.rates);
+        const clampBarrier = preset !== 'paper-v1';
+        const rCachedL3 = clampBarrier ? Math.min(rCachedRate, 0.10 * rInRate) : rCachedRate;
+        const rOutL3 = clampBarrier ? Math.max(rOutRate, 50 * rCachedL3) : rOutRate;
+        const barrierRates = [rInRate, rCachedL3, rOutL3];
+        const kInReload = rInRate * cw / rCachedL3;
+        const kRewriteRate = Math.max(0, rInRate * cw / rCachedRate - 1);
         const nAct = inv.activeWorkNodes.length;
         let bestK = 0;
         let bestVal = 0;
@@ -227,7 +277,7 @@ export class PolicyController {
             cumD += node.tokens;
             cumQ += q;
             cumReload += q * reloadTok;
-            const kRtBase = computeReworkCost(this.cfg.rates, cw, Math.max(0, latestTokens - cumD), 0);
+            const kRtBase = computeReworkCost(barrierRates, cw, Math.max(0, latestTokens - cumD), 0);
             const eRework = Math.min(1, cumQ) * kRtBase + (kInReload + tau) * cumReload;
             const netCumD = cumD * (1 - this.est.getSummaryRatio());
             const val = tau * netCumD - eRework;
@@ -246,12 +296,11 @@ export class PolicyController {
         const doneAndOlderTokens = inv.completedTokens + activeOlderTokens;
         const netDoneAndOlder = Math.max(0, doneAndOlderTokens - this.est.expectedSummaryOut(doneAndOlderTokens));
         const foldOut = this.est.expectedFoldOut(inv.summaryTokens);
-        const { preset, lambda, rentCost } = this.settings;
         const netFold = inv.summaryTokens - foldOut;
         const incrementalOut = preset !== 'paper-v1' ? this.est.expectedFoldOut(inv.summaryTokens, true) : Math.max(0, foldOut - this.est.getCompactOut());
         const mixedNet = preset !== 'paper-v1' ? inv.summaryTokens - incrementalOut : netFold;
         const rent = (pool, savedTokens)=>{
-            if (savedTokens <= 0) return 0;
+            if (freezeRent || savedTokens <= 0) return 0;
             if (!rentCost) return savedTokens;
             const value = rentCost({
                 pool,
@@ -279,33 +328,36 @@ export class PolicyController {
         const compactOut = this.est.getCompactOut();
         const suffixDone = POLICY_PRIORS.SUFFIX_TEXT_TOKENS + inv.postDoneNonWorkTokens + inv.activeTotalTokens;
         const suffixActive = POLICY_PRIORS.SUFFIX_TEXT_TOKENS + protectedTokens;
-        const cFixDone = computeFixedCompactionCost(this.cfg.rates, cw, latestTokens, compactOut, suffixDone);
-        const cFixActiveAll = computeFixedCompactionCost(this.cfg.rates, cw, latestTokens, compactOut, suffixActive);
-        const cFixFold = lambda * computeFixedCompactionCost(this.cfg.rates, cw, latestTokens, foldOut, POLICY_PRIORS.SUFFIX_TEXT_TOKENS + inv.postSummarySuffixTokens);
+        const cFixDone = computeFixedCompactionCost(barrierRates, cw, latestTokens, compactOut, suffixDone);
+        const cFixActiveAll = computeFixedCompactionCost(barrierRates, cw, latestTokens, compactOut, suffixActive);
+        const cFixFold = lambda * computeFixedCompactionCost(barrierRates, cw, latestTokens, foldOut, POLICY_PRIORS.SUFFIX_TEXT_TOKENS + inv.postSummarySuffixTokens);
         const maxPaybackCalls = Math.max(POLICY_PRIORS.MIN_PAYBACK_CALLS, Math.round(POLICY_PRIORS.PAYBACK_TAU_MULT * tau));
         const activeTotalCost = lambda * (cFixActiveAll + Math.round(expectedReworkActive));
         const doneMissRate = this.est.getDoneMissRate();
-        const expectedReworkDone = doneMissRate > 0 ? Math.round(doneMissRate * computeReworkCost(this.cfg.rates, cw, Math.max(0, latestTokens - inv.completedTokens), POLICY_PRIORS.DEFAULT_RELOAD_SLICE_TOKENS)) : 0;
+        const expectedReworkDone = doneMissRate > 0 ? Math.round(doneMissRate * computeReworkCost(barrierRates, cw, Math.max(0, latestTokens - inv.completedTokens), POLICY_PRIORS.DEFAULT_RELOAD_SLICE_TOKENS)) : 0;
         const doneTotalCost = lambda * (cFixDone + expectedReworkDone);
         const donePaybackCalls = Math.max(POLICY_PRIORS.MIN_PAYBACK_CALLS, Math.round(POLICY_PRIORS.PAYBACK_TAU_MULT * this.est.getDonePaybackTau()));
-        const combinedRent = rentCost ? activeRent + doneRent : netDoneAndOlder;
-        const doneDue = !postCompactionCooldown && netDone > 0 && this.rentDone >= doneTotalCost && doneRent * donePaybackCalls >= doneTotalCost;
-        const activeDue = !postCompactionCooldown && activeOlderTokens > 0 && netDoneAndOlder > 0 && this.rentActive >= this.settings.activeWorkHysteresis * activeTotalCost && combinedRent * maxPaybackCalls >= activeTotalCost;
-        const foldDue = !postCompactionCooldown && inv.summaryCount >= 2 && netFold > 0 && this.rentSummary >= cFixFold && foldRent * maxPaybackCalls >= cFixFold;
+        const combinedRent = freezeRent || rentCost ? activeRent + doneRent : netDoneAndOlder;
+        const doneDue = routine && netDone > 0 && netDone >= minRelief &&
+            this.rentDone >= doneTotalCost && doneRent * donePaybackCalls >= doneTotalCost;
+        const activeBarrier = this.activeSplitUnlocked ? 1 : this.settings.activeWorkHysteresis;
+        const activeDue = routine && activeOlderTokens > 0 && netDoneAndOlder > 0 && netDoneAndOlder >= minRelief &&
+            this.rentActive >= activeBarrier * activeTotalCost && combinedRent * maxPaybackCalls >= activeTotalCost;
+        const foldDue = routine && inv.summaryCount >= 2 && netFold > 0 && netFold >= minRelief &&
+            this.rentSummary >= cFixFold && foldRent * maxPaybackCalls >= cFixFold;
         const canPiggyback = (deletedWorkTokens, workSuffixWithText)=>{
-            if (inv.summaryCount < 2 || mixedNet <= 0) return false;
+            if (inv.summaryCount < 2 || mixedRent <= 0) return false;
             const workNodeSuffix = Math.max(0, workSuffixWithText - POLICY_PRIORS.SUFFIX_TEXT_TOKENS);
             const extraRewrite = Math.max(0, inv.postSummarySuffixTokens - deletedWorkTokens - workNodeSuffix);
-            const deltaCost = Math.round(rOutRate / rCEff * incrementalOut + kRewriteRate * extraRewrite);
+            const deltaCost = Math.round(rOutRate / rCachedRate * incrementalOut + kRewriteRate * extraRewrite);
             return this.rentMixed >= lambda * Math.max(1, deltaCost);
         };
-        const hardHeadroom = this.cfg.usableWindow - latestTokens;
-        const hardUrgent = hardHeadroom <= brakingMargin && (this.lastUrgentHeadroom === undefined || hardHeadroom <= this.lastUrgentHeadroom - Math.max(POLICY_PRIORS.USER_TURN_PADDING, Math.round(gP90)) || hardHeadroom <= gMax + POLICY_PRIORS.USER_TURN_PADDING);
         const cliff = this.cfg.cliff;
         const cliffMult = this.cfg.cliffMultiplier ?? POLICY_PRIORS.DEFAULT_CLIFF_MULT;
         const cliffHeadroom = cliff !== undefined ? cliff - latestTokens : Infinity;
-        const cliffEligible = cliff !== undefined && cliff < this.cfg.usableWindow && cliffMult > 1 && cliffHeadroom <= brakingMargin && (this.lastCliffHeadroom === undefined || cliffHeadroom <= this.lastCliffHeadroom - Math.max(POLICY_PRIORS.USER_TURN_PADDING, Math.round(gP90)));
+        const cliffEligible = eligible.cliff && (this.lastCliffHeadroom === undefined || cliffHeadroom <= this.lastCliffHeadroom - Math.max(POLICY_PRIORS.USER_TURN_PADDING, Math.round(gP90)));
         let mode = 'none';
+        let cliffTriggered = false;
         let selected = [];
         let piggybackFold = false;
         let emergencyTailRelaxed = false;
@@ -401,7 +453,7 @@ export class PolicyController {
             }
             if (mode !== 'none') this.lastUrgentHeadroom = hardHeadroom;
         }
-        if (mode === 'none' && cliffEligible && cliff !== undefined) {
+        if (mode === 'none' && !quiet && cliffEligible && cliff !== undefined) {
             const cliffDeltaPerTurn = latestTokens * (cliffMult - 1);
             const tryCliff = (net, cost)=>{
                 if (net <= 0) return false;
@@ -427,7 +479,8 @@ export class PolicyController {
                 this.foldAuthorized = true;
                 this.rentSummary = this.rentMixed = 0;
             }
-            if (mode !== 'none') this.lastCliffHeadroom = cliffHeadroom;
+            cliffTriggered = mode !== 'none';
+            if (cliffTriggered) this.lastCliffHeadroom = cliffHeadroom;
         }
         if (mode === 'none') {
             if (doneDue) {
@@ -439,7 +492,7 @@ export class PolicyController {
                     this.foldAuthorized = true;
                     this.rentSummary = this.rentMixed = 0;
                 }
-            } else if (activeDue || this.activeSplitUnlocked && !postCompactionCooldown && activeOlderTokens > 0 && netDoneAndOlder > 0 && this.rentActive >= activeTotalCost && combinedRent * maxPaybackCalls >= activeTotalCost) {
+            } else if (activeDue) {
                 mode = 'active';
                 this.activeSplitUnlocked = true;
                 selected = [
@@ -498,6 +551,8 @@ export class PolicyController {
             shouldNotify,
             mode: shouldNotify ? mode : 'none',
             urgent: shouldNotify && hardUrgent,
+            cliffTriggered,
+            maxChanges: hardUrgent || cliffTriggered ? MAX_FOLD_CHANGES : MAX_ECON_FOLD_CHANGES,
             piggybackFold: shouldNotify && piggybackFold,
             emergencyTailRelaxed,
             tauSteps: +tau.toFixed(2),
@@ -517,6 +572,7 @@ export class PolicyController {
             notice: ''
         };
         decision.notice = renderDecisionNotice(decision);
+        if (shouldNotify && this.settings.fidelityContract) decision.notice += '\n' + fidelityContract;
         return decision;
     }
 }

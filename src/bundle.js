@@ -4,15 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { join, sep } from 'node:path'
 import { digest, readFile } from './shadow.js'
 import { version, events } from './diagnostics.js'
+import { name, pluginId, paths } from './config.js'
 
 const source = fileURLToPath(new URL('../', import.meta.url))
-export const name = 'live-compact', pluginId = name+'@'+name
-export { version, events }
-export const paths = home => {
-  const base = join(home,name)
-  const market = join(base,'marketplace')
-  return {base,market,plugin:join(market,'plugins',name),cache:join(home,'plugins','cache',name,name,version)}
-}
+export { name, pluginId, paths, version, events }
 export const json = data => JSON.stringify(data,null,2)+'\n'
 export const marketFile = '.agents/plugins/marketplace.json'
 export const manifest = '.codex-plugin/plugin.json'
@@ -48,7 +43,7 @@ export function bundle(home, { platform = process.platform, pathSep = platform =
   const files = new Map()
   for (const key of [manifest,'.mcp.json','skills/live-compact/SKILL.md','assets/logo.svg','assets/composer-icon.svg'])
     files.set(key,readFile(join(source,'plugins',name,key)))
-  for (const key of ['shadow','windows-acl','diagnostics','bridge','context','mcp-server','index','shell-runner','ingress','penro-policy',
+  for (const key of ['shadow','windows-acl','diagnostics','config','bridge','context','mcp-server','index','shell-runner','ingress','penro-policy',
       'commands','session-policy','telemetry','json-spans','preview','penro-estimators','penro-presets',
       'penro-rates','penro-read-targets','penro-structure-view','projection'])
     files.set('src/'+key+'.js',readFile(join(source,'src',key+'.js')))

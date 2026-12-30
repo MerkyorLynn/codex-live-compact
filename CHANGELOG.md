@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0] - 2026-12-29
+
+- Full Penro Loop v1.2.1 alignment keeps cumulative archive feedback in `latest` and validates read and edit arguments separately.
+- Local zero-rent economics (`rentCost: () => 0`) keep L1 previews and urgent braking active for local and flat-rate routes. Unlisted cloud models use conservative fold thresholds and fidelity reminders.
+- Cap native compaction at 90% of raw context under `Total`. Apply the selected profile, trusted project layers and optional user cap.
+- Recheck policy authorizations when billing, rates, limits or presets change. Honor zero-cost response cards and pause rent through urgent post-fold steps.
+- Account for parallel tool previews individually and measure replayed history after proxy restarts. Count replacement calls and ranges separately.
+- Preserve native Windows `icacls /save + /restore` ACL verification and Windows fixture fixes.
+- 对齐 Penro Loop v1.2.1 与 Codex 自动压缩上限，避免重复预留。本地和包月会话零租金，代理按当前请求重算压力，保留 Windows 原生 ACL 校验。
+
 ## [0.2.6] - 2026-12-29
 
 - [#4](https://github.com/MerkyorLynn/codex-live-compact/issues/4) and [#5](https://github.com/MerkyorLynn/codex-live-compact/issues/5) · Verify existing Windows owner and DACL without rewriting private directories. Keep stats read-only, sanitize failures, report dispatch separately from local checks and preserve literal PowerShell paths under `bypassPermissions`.

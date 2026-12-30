@@ -3,7 +3,8 @@ import { basename, join, posix, win32 } from 'node:path'
 import { isRegular, isWithinDir, readOpenedFile, realPath, regular, sameFile, samePath,
   session, state, targetId, vault, withVerifiedFile } from './shadow.js'
 import { diagnostic } from './preview.js'
-import { compacted } from './session-policy.js'
+import { compacted, policy, revokeAuthorization } from './session-policy.js'
+import { POST_FOLD_GAP } from './penro-policy.js'
 
 // Only canonicalize the home prefix of the request. Root and descendant
 // names must come from the request, never from the target of a link.
@@ -138,10 +139,17 @@ export function bridge(home,x) {
   }
   if (x.hook_event_name === 'PostCompact') {
     state(home,id,s => {
+      // Keep learning paused, but enforce the same cooldown and revoke the old grant.
+      if (s.frozen) {
+        policy(s).postFoldRemaining = POST_FOLD_GAP
+        return revokeAuthorization(s)
+      }
       if (s.pending && s.pending.turn === x.turn_id) s.ready = s.pending.target
       delete s.pending
       delete s.checkpointNotified
       delete s.latest
+      delete s.latestWireTokens
+      delete s.latestWireHistory
       delete s.brakingMargin
       s.noise = s.lastNoise = 0
       s.nodes = []

@@ -1,5 +1,10 @@
-// Penro Loop v1.2.0, Xiangjin Xie (muzhi-xie/penro-loop). Apache-2.0.
+// Penro Loop v1.2.1, Xiangjin Xie (muzhi-xie/penro-loop). Apache-2.0.
 // Adapted for Codex Live Compact. See NOTICE and LICENSE-PENRO.
+import { BlockList, isIP } from 'node:net';
+
+export const LOCAL_COMPUTE_RATES = Object.freeze([10, 1, 25]);
+export const UNLISTED_CLOUD_RATES = Object.freeze([1, 0.05, 5]);
+
 // USD per million tokens: input, cached input, output. Use standard short
 // context rates and the existing off-peak baseline for DeepSeek.
 const MODEL_CATALOG = {
@@ -11,6 +16,8 @@ const MODEL_CATALOG = {
     'gemini-4-neon': {rates: [3, 0.15, 15]},
     'gemini-4-hydrogen': {rates: [1.5, 0.075, 7.5]},
     'gemini-helium': {rates: [1.5, 0.075, 7.5]},
+    'hy4': {rates: [0.417, 0.021, 1.2505]},
+    'hy4-preview': {rates: [0.834, 0.042, 2.501]},
     'glm-5': {rates: [1, 0.2, 3.2]},
     'glm-5.3': {rates: [1.4, 0.26, 4.4]},
     'glm-5.3-flash': {rates: [0.15, 0.03, 0.5]},
@@ -165,7 +172,52 @@ function family(key) {
         return key.includes('haiku') ? [1, 0.1, 5] : [3, 0.3, 15];
     }
     if (key.startsWith('deepseek-')) return card(key.includes('flash') ? 'deepseek-v4-flash' : 'deepseek-v4-pro');
-    return [10, 1, 50];
+    if (/^(?:tencent-)?hy4\b/.test(key)) return card(key.endsWith('hy4') ? 'hy4' : 'hy4-preview');
+}
+function catalogRates(model) {
+    const key = normalizeModelId(model);
+    return Object.hasOwn(MODEL_CATALOG, key) ? MODEL_CATALOG[key].rates : family(key);
+}
+export function isZeroCostCard(cost) {
+    return cost?.input === 0 && cost.output === 0 && (cost.cacheRead ?? 0) === 0 && (cost.cacheWrite ?? 0) === 0;
+}
+const localProviders = new Set([
+    'ollama', 'lmstudio', 'lm-studio', 'vllm', 'llama.cpp', 'llamacpp', 'llama-server', 'mlx', 'sglang',
+    'localai', 'jan', 'koboldcpp', 'exo', 'tabby', 'strata', 'local'
+]);
+export function isLocalProviderId(provider) {
+    return localProviders.has(String(provider ?? '').trim().toLowerCase());
+}
+// Match the entire service name so a public domain containing a runtime name stays metered.
+export function isLocalRuntimeHost(host) {
+    return /^(?:ollama|vllm|lmstudio|llamacpp|llama-server|sglang|mlx|localai)(?:\.(?:local|internal|lan))?\.?$/i.test(host);
+}
+// Numeric network prefixes only. Never resolve a user-supplied host through DNS.
+const localAddresses = new BlockList();
+for (const [bits, a, b = 0] of [
+    [8, 127], [8, 10], [12, 172, 16], [16, 192, 168], [10, 100, 64], [16, 169, 254], [32, 0]
+]) localAddresses.addSubnet([a, b, 0, 0].join('.'), bits);
+for (const [prefix, bits] of [['', 127], ['fc00', 7], ['fe80', 10]]) {
+    localAddresses.addSubnet(prefix + '::', bits, 'ipv6');
+}
+export function isLocalEndpointUrl(baseUrl) {
+    if (typeof baseUrl !== 'string' || !baseUrl.trim()) return false;
+    const raw = baseUrl.trim();
+    if (/^(?:unix|socket):/i.test(raw)) return true;
+    let url;
+    try { url = new URL(raw.includes('://') ? raw : 'http://' + raw); }
+    catch { return false; }
+    const host = url.hostname.toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
+    if ((url.protocol === 'http:' || url.protocol === 'https:') && isLocalRuntimeHost(url.hostname)) return true;
+    if (/(?:^|\.)local(?:host)?$/.test(host)) return true;
+    const version = isIP(host);
+    return version !== 0 && localAddresses.check(host, version === 6 ? 'ipv6' : 'ipv4');
+}
+export function resolveBillingRegime({provider, model, baseUrl, cost, explicitRates, billingMode = 'auto'}) {
+    if (billingMode === 'local' || billingMode === 'flat') return billingMode;
+    if (billingMode !== 'metered' &&
+        (isZeroCostCard(cost) || isLocalProviderId(provider) || isLocalEndpointUrl(baseUrl))) return 'local';
+    return explicitRates || catalogRates(model) ? 'known_cloud' : 'unlisted_cloud';
 }
 export function resolvePricingCliff(model) {
     const key = normalizeModelId(model);
@@ -178,22 +230,18 @@ export function resolveCacheWriteMultiplier(model, cost) {
     if (Number.isFinite(ratio) && ratio > 0) return ratio;
     return normalizeModelId(model).startsWith('claude-') ? 1.25 : 1;
 }
-export function resolvePriceRates(model, explicit, cost) {
-    const valid = (p)=>p.length === 3 && p.every((n)=>Number.isFinite(n) && n >= 0) && p[1] > 0 && p[0] >= p[1];
+export function resolvePriceRates(model, explicit, cost, regime = resolveBillingRegime({model, cost, explicitRates: explicit})) {
+    if (regime === 'local' || regime === 'flat') return LOCAL_COMPUTE_RATES;
+    const valid = (p)=>Array.isArray(p) && p.length === 3 && p.every((n)=>Number.isFinite(n) && n >= 0) && p[1] > 0 && p[0] >= p[1];
     if (explicit) {
         if (!valid(explicit)) throw Error('Invalid priceRates');
-        return [
-            ...explicit
-        ];
+        return [...explicit];
     }
-    if (cost) {
-        const host = [
-            cost.input,
-            cost.cacheRead,
-            cost.output
-        ];
+    const card = catalogRates(model);
+    if (Number.isFinite(cost?.input) && cost.input > 0) {
+        const ratio = card ? card[1] / card[0] : 0.05;
+        const host = [cost.input, cost.cacheRead === 0 ? ratio * cost.input : cost.cacheRead, cost.output];
         if (valid(host)) return host;
     }
-    const key = normalizeModelId(model);
-    return Object.hasOwn(MODEL_CATALOG, key) ? [...MODEL_CATALOG[key].rates] : family(key);
+    return card ? [...card] : UNLISTED_CLOUD_RATES;
 }

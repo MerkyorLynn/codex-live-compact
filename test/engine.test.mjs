@@ -15,6 +15,8 @@ import {computeFixedCompactionCost,resolvePriceRates,resolvePricingCliff,resolve
 import {readTargets,failedCalls} from '../src/penro-read-targets.js'
 import {readable,recoverBody} from '../src/penro-structure-view.js'
 
+// Keep a fixed 64K decision window and price ratio for authorization tests.
+const tailConfig={window:76000,autoCompactLimit:64000,model:'gpt-6-luna'}
 const work=Array.from({length:18},(_,i)=>({id:'w'+i,kind:'work',tokens:1500,complete:true}))
 const prompt={id:'u',kind:'user',tokens:50,complete:true}
 function checkTail(d,firstProtected) {
@@ -28,7 +30,7 @@ function checkTail(d,firstProtected) {
     assert.equal(validateDeletionBoundary(d,[node.id]),false)
 }
 function unlockTail(preset) {
-  const s={window:64000,latest:63700,preset}
+  const s={...tailConfig,latest:63700,preset}
   const d=decide(s,[prompt,...work.slice(0,6)])
   assert.equal(d.emergencyTailRelaxed,true)
   checkTail(d,5)
@@ -65,8 +67,8 @@ test('a completed-work notice protects the entire active tail despite an earlier
 })
 for (const notice of ['done','urgent']) {
   test('completed work ('+notice+') revokes the emergency split on the next quiet step',()=>{
-    const done={...work[0],id:'done',tokens:13000}
-    let s={window:64000}
+    const done={...work[0],id:'done',tokens:13050}
+    let s={...tailConfig}
     // Small recent deltas and pressure-dependent rent exercise the non-urgent done branch.
     // The default session takes the urgent branch with the same completed-only selection.
     if (notice==='done') policy(s).est.deltas=[500]
@@ -86,9 +88,9 @@ for (const notice of ['done','urgent']) {
   })
 }
 test('completed-only urgency keeps 13 eligible active groups locked on a persisted quiet step',()=>{
-  const done={...work[0],id:'done',tokens:13000}
+  const done={...work[0],id:'done',tokens:13050}
   const active=Array.from({length:20},(_,i)=>({...work[0],id:'w'+i}))
-  let s={window:64000}
+  let s={...tailConfig}
   for (const [count,latest,mode,split] of [[19,63700,'urgent',1],[20,63000,'urgent',0],[20,60500,'none',0]]) {
     s.latest=latest
     const d=decide(s,[done,prompt,...active.slice(0,count)])
@@ -104,7 +106,7 @@ test('completed-only urgency keeps 13 eligible active groups locked on a persist
 })
 test('3,000 persisted policy steps match continuous decisions and keep protected work unauthorized',()=>{
   for (const preset of ['latest','paper-v1','experimental']) {
-    let s={window:64000,preset}
+    let s={...tailConfig,preset}
     const live=policy({...s})
     for (let turn=0;turn<50;turn++) {
       userTurn(s)
@@ -153,7 +155,7 @@ for (const preset of ['latest','paper-v1','experimental']) {
   test('a completed summary fold revokes the emergency split across reloads ('+preset+')',()=>{
     const summaries=['s0','s1'].map(id=>({id,kind:'summary',tokens:8000,complete:true}))
     const active=Array.from({length:20},(_,i)=>({...work[0],id:'w'+i}))
-    let s={window:64000,preset,latest:63700}
+    let s={...tailConfig,preset,latest:63700}
     const urgent=decide(s,[...summaries,prompt,...active.slice(0,18)])
     assert.equal(urgent.mode,'urgent')
     assert.equal(urgent.emergencyTailRelaxed,true)
@@ -232,7 +234,7 @@ test('rollout tail, incomplete records, once-only provider sample on all three h
     const s=state(home,'alpha')
     assert.deepEqual(s.usage,usage)
     assert.equal(s.window,320000)
-    assert.equal(s.policy.cfg.usableWindow,320000)
+    assert.equal(s.policy.cfg.usableWindow,303157)
     assert.equal(s.model,'gpt-6.2')
     assert.equal(s.samples,1)
   }
@@ -326,7 +328,7 @@ test('model rates resolve exact names, family variants, aliases and host overrid
     ['deepseek-v4.1-flash-1214',[.15,.003,.6]],['deepseek-v4-pro-0813',[.66,.022,1.98]],
     ['deepseek-v4',[.66,.022,1.98]],['glm-5',[1,.2,3.2]],['glm-5.4',[1.4,.26,4.4]],
     ['zai/GLM-5.3-Flash',[.15,.03,.5]],['glm-5.3-flashx-legal',[.37,.075,1.25]],
-    ['unlisted',[10,1,50]]
+    ['unlisted',[1,0.05,5]]
   ]) assert.deepEqual(resolvePriceRates(model),rates,model)
   assert.equal(resolvePricingCliff('gpt-6-luna'),272000)
   const host={input:7,cacheRead:1,output:10}

@@ -21,7 +21,7 @@ const tools = (chat,id,output=large)=>chat ? [
   {type:'function_call_output',call_id:id,output}]
 const usage = {input_tokens:15102,input_tokens_details:{cached_tokens:14500},output_tokens:701,
   output_tokens_details:{reasoning_tokens:321}}
-async function fixture(t,{guard='auto',home=temp(t)}={}) {
+async function fixture(t,{guard='auto',home=temp(t),reportedUsage=usage}={}) {
   const requests=[]
   const upstream=http.createServer(async (req,res)=>{
     let text=''
@@ -32,7 +32,7 @@ async function fixture(t,{guard='auto',home=temp(t)}={}) {
       res.writeHead(307,{location:'https://chatgpt.com'})
       return res.end()
     }
-    const result={usage,model:body.model}
+    const result={usage:reportedUsage,model:body.model}
     if (!body.stream) {
       res.setHeader('content-type','application/json')
       return res.end(JSON.stringify(result))
@@ -76,7 +76,7 @@ for (const chat of [false,true]) {
     const before=Buffer.byteLength(requests.at(-1).text)
     assert.ok(before>90000)
     const groups=ctx('map').groups
-    const commit=ctx('replace',{changes:[
+    const commit=ctx('replace',{source:'manual',changes:[
       {start_id:groups[0].id,end_id:groups[1].id,text:'first summary'},
       {start_id:groups[2].id,end_id:groups[3].id,text:'second summary'}]})
     assert.equal(commit.appliedToHistory,true)
@@ -91,11 +91,11 @@ for (const chat of [false,true]) {
     const [a,b]=ctx('map').groups
     assert.throws(()=>ctx('replace',{changes:[{start_id:a.id,text:'bad',correction:true}]}),/experimental/)
     ctx('preset',{preset:'experimental'})
-    ctx('replace',{changes:[{start_id:a.id,text:'extra constraint',correction:true}]})
+    ctx('replace',{source:'manual',changes:[{start_id:a.id,text:'extra constraint',correction:true}]})
     const corrected=await send(items,{chat})
     assert.match(corrected[0].content,/first summary[\s\S]*Factual correction: extra constraint/)
     const [a2,b2]=ctx('map').groups
-    const merged=ctx('fold',{changes:[{start_id:a2.id,text:null},{start_id:b2.id,text:'combined'}]})
+    const merged=ctx('fold',{source:'manual',changes:[{start_id:a2.id,text:null},{start_id:b2.id,text:'combined'}]})
     assert.equal(merged.changes[0].replacement,null)
     const projected=await send(items,{chat})
     assert.equal(projected.length,2)
@@ -120,6 +120,8 @@ for (const chat of [false,true]) {
     const target=sample.match(/ingress:[a-f0-9]{32}/)[0]
     assert.equal(vault(home,'alpha').get(target).body.toString(),large)
     assert.ok(sample.length<5000)
+    assert.equal(state(home,'alpha').proxy.localUpstream,true)
+    assert.equal(state(home,'alpha').latestWireTokens,state(home,'alpha').proxy.wireTokens)
     assert.equal(ctx('stats').usage.cached_input_tokens,chat?4000:14500)
     assert.equal(ctx('stats').usage.output_tokens,chat?100:701)
     const frozen=ctx('freeze',{freeze:true})
@@ -131,7 +133,7 @@ for (const chat of [false,true]) {
     ctx('freeze',{freeze:false})
     await send(next,{chat})
     const pair=ctx('map').groups[1]
-    ctx('replace',{changes:[{start_id:pair.id,text:'stable'}]})
+    ctx('replace',{source:'manual',changes:[{start_id:pair.id,text:'stable'}]})
     ctx('freeze',{freeze:true})
     const projected=await send(next,{chat})
     assert.match(projected[1].content,/stable/)
@@ -185,7 +187,7 @@ for (const chat of [false,true]) {
     const initial=[...past,prompt('current')]
     const first=await send(initial,{chat})
     assert.match(first[4].output ?? first[4].content,/shadow:ingress/)
-    ctx('replace',{start_id:ctx('map').groups[2].id,text:'old summary'})
+    ctx('replace',{source:'manual',start_id:ctx('map').groups[2].id,text:'old summary'})
     assert.match((await send(initial,{chat}))[2].content,/old summary/)
     const marker=chat?answer([{type:'thinking',signature:'protected'}]):{type:'reasoning',encrypted_content:'protected'}
     const prefix=[...initial,marker]
@@ -201,7 +203,7 @@ for (const chat of [false,true]) {
     assert.deepEqual(groups.map(g=>g.locked),[true,true,true,true,true,true,false,false])
     for (const g of groups.slice(0,6)) assert.throws(()=>ctx('replace',{start_id:g.id,text:null}),/Protected/)
     assert.throws(()=>ctx('replace',{start_id:groups[5].id+'..'+groups[6].id,text:null}),/Protected/)
-    const receipt=ctx('fold',{start_id:groups[6].id+' .. '+groups[7].id,text:'safe span'})
+    const receipt=ctx('fold',{source:'manual',start_id:groups[6].id+' .. '+groups[7].id,text:'safe span'})
     assert.deepEqual(receipt.changes[0].sources,groups.slice(6).map(g=>g.id))
     const edited=await send(items,{chat})
     assert.deepEqual(edited.slice(0,prefix.length),prefix)
@@ -214,7 +216,7 @@ for (const chat of [false,true]) {
 }
 test('newly protected proxy can offload the safe suffix at the exact braking line',async t=>{
   const {send,home}=await fixture(t)
-  state(home,'alpha',s=>{s.latest=982000;s.window=1000000})
+  state(home,'alpha',s=>{s.latest=882000;s.window=950000})
   const items=[prompt('now'),{type:'redacted_thinking'},...tools(false,'new','x'.repeat(8000))]
   const wire=await send(items)
   assert.deepEqual(wire.slice(0,3),items.slice(0,3))
@@ -236,7 +238,7 @@ test('range shorthand is unambiguous, disjoint, ordered and atomic',async t=>{
   assert.throws(()=>ctx('replace',{changes:[{start_id:a+'..'+b,text:'first'},{start_id:b+'..'+c,text:null}]}),/Overlapping/)
   assert.equal(ctx('stats').replacements,0)
   assert.deepEqual(await send(items),items)
-  const result=ctx('replace',{changes:[{start_id:a+' .. '+b,text:'merged'},{start_id:c,text:null}]})
+  const result=ctx('replace',{source:'manual',changes:[{start_id:a+' .. '+b,text:'merged'},{start_id:c,text:null}]})
   assert.deepEqual(result.changes.map(r=>r.sources),[[a,b],[c]])
   assert.equal((await send(items)).length,2)
 })
@@ -252,7 +254,7 @@ test('guard on forbids new edits and offload, off unlocks signed spans, never ac
       assert.match(out[3].output,/shadow:ingress/)
       const groups=ctx('map').groups
       assert.throws(()=>ctx('replace',{start_id:groups[0].id,text:null}),/Protected/)
-      ctx('replace',{start_id:groups[1].id,end_id:groups[2].id,text:'work'})
+      ctx('replace',{source:'manual',start_id:groups[1].id,end_id:groups[2].id,text:'work'})
       assert.equal((await send(items)).length,2)
     }
   }
@@ -294,8 +296,8 @@ test('interleaved summaries and work form one run even when policy lists summari
   const send=()=>project(home,id,'input',items,{instance:'test',window:32000})
   send()
   const ids=context(home,id,{action:'map'}).groups.map(g=>g.id)
-  context(home,id,{action:'replace',changes:[1,3].map(i=>({start_id:ids[i],text:'summary'.repeat(3500)}))})
-  state(home,id,s=>{s.latest=31700})
+  context(home,id,{action:'replace',source:'manual',changes:[1,3].map(i=>({start_id:ids[i],text:'summary'.repeat(3500)}))})
+  state(home,id,s=>{s.latest=31700;s.latestWireTokens=s.proxy.editedWireTokens})
   const notice=send().at(-1).content
   assert.match(notice,/piggyback fold 2 summaries/)
   assert.equal(notice.split('Eligible groups: ')[1],ids[0]+'..'+ids[4]+'</live_compact_notice>')
@@ -307,13 +309,16 @@ test('fragmented notices stop at the change limit without cutting an ID or bridg
   state(home,id,s=>{s.latest=31700})
   const notice=project(home,id,'input',items,{instance:'test',window:32000}).at(-1).content
   const ids=context(home,id,{action:'map'}).groups.filter(g=>g.kind==='work').map(g=>g.id)
-  assert.match(notice,/first 64 runs/)
-  assert.equal(notice.split('Eligible groups: ')[1],ids.slice(0,64).join(', ')+'</live_compact_notice>')
+  assert.match(notice,/first 8 runs/)
+  assert.equal(notice.split('Eligible groups: ')[1],ids.slice(0,8).join(', ')+'</live_compact_notice>')
 })
 
 test('notices exist only on the wire and stop after two ignored opportunities',async t=>{
-  const {send,ctx,home}=await fixture(t)
+  // The measured history must stay above the economic floor for both notices to remain valid.
+  const {send,ctx,home}=await fixture(t,{reportedUsage:{...usage,input_tokens:22500}})
   const items=[prompt('first'),answer(large),prompt('second')]
+  // This loopback fixture simulates a metered API above the economic floor.
+  state(home,'alpha',s=>{s.billingMode='metered';s.window=64000})
   // At the Astra cache rate this fixture reaches the rent threshold every seven requests.
   const notices=[]
   for (let i=0;i<21;i++) {
@@ -329,7 +334,7 @@ test('notices exist only on the wire and stop after two ignored opportunities',a
   assert.throws(()=>ctx('replace',{changes}),/Overlapping/)
   assert.equal(ctx('stats').replacements,0)
   const input=JSON.stringify({id:1,jsonrpc:'2.0',method:'tools/call',params:{name:'live_compact_context',
-    _meta:{threadId:'alpha'},arguments:{action:'replace',changes:[changes[0]]}}})+'\n'
+    _meta:{threadId:'alpha'},arguments:{action:'replace',source:'manual',changes:[changes[0]]}}})+'\n'
   const result=spawnSync(process.execPath,['src/mcp-server.js',home],{input,encoding:'utf8'})
   assert.equal(JSON.parse(JSON.parse(result.stdout).result.content[0].text).appliedToHistory,true)
   assert.match((await send(items))[1].content,/ok/)
@@ -340,7 +345,7 @@ test('shortened history protects the new current prompt, expired ingress is rest
   const {home,send,ctx}=await fixture(t)
   const old=[prompt('first'),answer('response')]
   await send([...old,prompt('second')])
-  ctx('replace',{summary:'earlier'})
+  ctx('replace',{source:'manual',summary:'earlier'})
   assert.deepEqual(await send(old),old)
   const input=[prompt('work'),...tools(false,'test')]
   const wire=await send(input)
@@ -378,7 +383,7 @@ test('disable bypasses committed folds and previews, preserving archives and sep
   const items=[answer('past'),prompt('now'),...tools(false,'call')]
   const projected=await send(items)
   const target=projected[3].output.match(/ingress:[a-f0-9]{32}/)[0]
-  ctx('replace',{start_id:ctx('map').groups[0].id,text:'folded'})
+  ctx('replace',{source:'manual',start_id:ctx('map').groups[0].id,text:'folded'})
   const folded=await send(items)
   const snapshot=state(home,'alpha').proxy.snapshot
   assert.match(folded[0].content,/folded/)

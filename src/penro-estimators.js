@@ -1,4 +1,4 @@
-// Penro Loop v1.2.0, Xiangjin Xie (muzhi-xie/penro-loop). Apache-2.0.
+// Penro Loop v1.2.1, Xiangjin Xie (muzhi-xie/penro-loop). Apache-2.0.
 // Adapted for Codex Live Compact. See NOTICE and LICENSE-PENRO.
 import { DEFAULT_ACTIVE_WORK_HYSTERESIS, resolvePreset } from './penro-presets.js';
 export const POLICY_PRIORS = {
@@ -123,10 +123,6 @@ export class SessionEstimators {
         if (this.experimental) {
             if (!this.missedThisTurn) this.tau = this.baseTau + (this.tau - this.baseTau) * POLICY_PRIORS.ARCHIVE_FEEDBACK_DECAY;
             this.decayFeedback();
-        } else if (!this.paper && this.stageCalls > 0 && !this.missedThisTurn) {
-            // Age the miss penalty, preserving the measured compaction count.
-            this.archiveMisses *= POLICY_PRIORS.ARCHIVE_FEEDBACK_DECAY;
-            this.tau = this.baseTau + (this.tau - this.baseTau) * POLICY_PRIORS.ARCHIVE_FEEDBACK_DECAY;
         }
         this.stageCalls = 0;
         this.missedThisTurn = false;

@@ -7,9 +7,11 @@ import { archiveOutput } from './ingress.js'
 import { evaluateRewrite, rewrite } from './shell-runner.js'
 import { rawField } from './json-spans.js'
 import { tokens } from './preview.js'
-import { hookUsage, readTelemetry } from './telemetry.js'
-import { decide, userTurn, observeRead, usableWindow } from './session-policy.js'
-import { proxyActive } from './projection.js'
+import { fenceRollout, hookSettings, hookUsage, recordHostSettings } from './telemetry.js'
+import { applyHostConfig } from './config.js'
+import { decide, policy, userTurn, observeRead, usableWindow } from './session-policy.js'
+import { POLICY_PRIORS } from './penro-policy.js'
+import { adoptProxyModel, invalidateStaleAuthorization, proxyActive } from './projection.js'
 
 function node(s,kind,size) {
   const nodes = s.nodes ??= []
@@ -17,10 +19,42 @@ function node(s,kind,size) {
   nodes.push({id:'r'+s.sequence,kind,tokens:size,complete:true})
   if (nodes.length>512) nodes.shift()
 }
-function hookNotice(s) {
-  decide(s,s.nodes || [])
+function hookNotice(s,fresh=true) {
+  if (fresh) {
+    // Save the bounded growth history before this sample. Corrections can
+    // change a positive delta to zero or evict the oldest delta and back.
+    const before = s.policy, est = before?.est
+    if (s.latest && s.hookSample && est?.prevLatest!=null)
+      s.hookSample.baseline = {input:est.prevLatest,deltas:est.deltas.slice()}
+    decide(s,s.nodes || [])
+    // An ID bridge can later prove this was a second report of one request.
+    // Record only effects of an actual hook decision, never proxy/frozen usage.
+    if (s.latest && s.hookSample) {
+      const sample = s.hookSample
+      if (s.usage.output_tokens) sample.work = s.nodes.at(-1).id
+      if (before?.postFoldRemaining>0) sample.freezeUntil = s.steps+s.policy.postFoldRemaining
+      else for (const key of ['rentDone','rentActive','rentSummary','rentMixed']) {
+        const charged = s.policy[key]-(before?.[key] ?? 0)
+        if (charged>0) (sample.rent ??= {})[key] = charged
+      }
+    }
+  } else {
+    // Recheck the corrected measurement without observing another step,
+    // expiring trials, charging rent or consuming the post-fold cooldown.
+    const {cfg,est} = policy(s)
+    const cap = cfg.readHardCapTokens ?? POLICY_PRIORS.DEFAULT_READ_HARD_CAP
+    const base = s.hookSample.baseline
+    if (base && est.prevLatest!==s.latest) {
+      const delta = Math.min(cap,s.latest-base.input)
+      est.deltas = delta>0 ? [...base.deltas,delta].slice(-POLICY_PRIORS.DELTA_WINDOW_LEN) : base.deltas.slice()
+    }
+    est.prevLatest = s.latest
+    s.brakingMargin = est.getBrakingMargin(cfg.usableWindow,cap)
+  }
   // Append-only hooks cannot act on the controller's history-edit suggestions.
   const window = usableWindow(s)
+  const {preset,regime} = s.policy.cfg
+  if (preset==='paper-v1' && (regime==='local' || regime==='flat') && s.latest+s.brakingMargin<window) return ''
   if (!s.latest || s.checkpointNotified ||
       (s.latest < window * 0.72 && s.latest + (s.brakingMargin || 0) < window * 0.85)) return ''
   s.checkpointNotified = true
@@ -47,24 +81,23 @@ function preToolDiagnostic(x,{change,reason}) {
 function updateUsage(home,x,s) {
   if (s.disabled) return ''
   if (proxyActive(s)) {
-    // The proxy owns usage. Codex may be the only source of the usable window.
-    if (x.transcript_path) {
-      try {
-        const {window} = readTelemetry(home,x)
-        if (window) s.window = window
-      } catch { /* The active provider can still report its window. */ }
-    }
+    // The proxy owns usage, but a hook may announce the next model first.
+    hookUsage(home,x,s,{settingsOnly:true,adoptModel:adoptProxyModel})
+    invalidateStaleAuthorization(s)
     return ''
   }
+  const prior = s.latest, cache = s.observedCacheReads, ceiling = s.policy?.cfg?.usableWindow
   const fresh = hookUsage(home,x,s)
   if (s.frozen) return ''
   if (x.hook_event_name==='UserPromptSubmit') {
     userTurn(s)
     node(s,'user',tokens(String(x.prompt || '')))
   }
-  if (!fresh) return ''
-  if (s.usage.output_tokens) node(s,'work',s.usage.output_tokens)
-  return hookNotice(s)
+  if (!fresh) {
+    if (!s.latest || !s.hookSample || s.hookSample.sequence!==(s.hookPrompt?.sequence || 0)) return ''
+    if (prior===s.latest && cache===s.observedCacheReads && ceiling===usableWindow(s)) return ''
+  } else if (s.usage.output_tokens) node(s,'work',s.usage.output_tokens)
+  return hookNotice(s,fresh)
 }
 export function handle(home,x,win=process.platform==='win32',source) {
   const event = x.hook_event_name
@@ -109,6 +142,18 @@ function processHook(home,x,win,source) {
       return change || additionalContext ? output({...change,...(additionalContext && {additionalContext})}) : {}
     }
     if (s.frozen) return {}
+  } else if (['SessionStart','PostToolUse','PreCompact','PostCompact'].includes(event)) {
+    // A hook can carry updated limits without reporting a new model request.
+    const {model,window,autoCompactLimit} = hookSettings(x)
+    if (model || window || autoCompactLimit || x.cwd || event==='SessionStart' || event==='PostToolUse') state(home,id,s=>{
+      if (s.disabled) return
+      const cwd = event==='SessionStart' && (model || window || autoCompactLimit) ? fenceRollout(home,x,s) : undefined
+      applyHostConfig(home,s,x.cwd ?? cwd)
+      const connected = proxyActive(s)
+      if (connected) adoptProxyModel(s,model)
+      recordHostSettings(s,{model:connected ? undefined : model,window,autoCompactLimit})
+      if (connected) invalidateStaleAuthorization(s)
+    })
   }
   if (event==='PostToolUse') {
     if (x.tool_name?.endsWith('live_compact_context')) return {}
@@ -130,7 +175,7 @@ function processHook(home,x,win,source) {
     })
   } else if (event!=='PostModelRequest') {
     const s = state(home,id)
-    if (s.disabled || s.frozen) return {}
+    if (s.disabled || (s.frozen && event!=='PostCompact')) return {}
     additionalContext += bridge(home,x) || ''
   }
   return additionalContext ? output({additionalContext}) : {}

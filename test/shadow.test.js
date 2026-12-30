@@ -64,7 +64,7 @@ test('concurrent writers serialize the full reservation',async t=>{
   assert.ok(s.vaultBytes<=1800)
 })
 test('cache costs, repeated recall and measured preview floor',()=>{
-  const session = {latest:100000}
+  const session = {window:200000,latest:100000}
   const base = ingressPolicy(session)
   for(let i=0;i<20;i++) policy(session).onOffloadOutcome(true)
   assert.ok(ingressPolicy(session).threshold>base.threshold)
