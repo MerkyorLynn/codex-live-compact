@@ -139,6 +139,7 @@ export function bridge(home,x) {
   }
   if (x.hook_event_name === 'PostCompact') {
     state(home,id,s => {
+      delete s.pendingCheckpoint
       // Keep learning paused, but enforce the same cooldown and revoke the old grant.
       if (s.frozen) {
         policy(s).postFoldRemaining = POST_FOLD_GAP

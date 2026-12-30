@@ -55,7 +55,7 @@ Use `live_compact_context {"action":"stats"}` for the session. Inspect `lastPreT
 | --- | --- | --- |
 | Login and transport | Official OAuth, native client | API key, custom `base_url`, HTTP JSON or SSE |
 | Shell preview and exact recall | Yes | Yes, with the plugin installed |
-| Third-party MCP tool output | Retain delivered JSON, add pointer, zero inline savings | 🟢 Replace large wire outputs with previews |
+| Third-party MCP tool output | Archive delivered JSON immediately; show up to 8 recent pointers on the next user prompt. No inline savings. | 🟢 Replace large wire outputs with previews |
 | Structured checkpoint and native recovery | Yes | Yes |
 | `fold` / `replace` | Save anchor, report `appliedToHistory: false` | Replace completed or active tool groups, merge summaries, delete spans |
 | Provider usage | Last 256 KiB of rollout or hook usage | Upstream usage from JSON or SSE |

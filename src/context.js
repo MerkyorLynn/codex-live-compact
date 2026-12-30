@@ -119,6 +119,8 @@ function runContext(home,id,args) {
       // Keep durable archives and edits, invalidate the current editable view.
       obsolete = clearProjection(s)
       delete s.pending
+      delete s.pendingCheckpoint
+      delete s.pendingMcpTargets
     })
     if (obsolete) vault(home,id).discardSnapshot(obsolete)
     return {disabled}
