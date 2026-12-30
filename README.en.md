@@ -1,7 +1,7 @@
 # Codex Live Compact v0.3.0
 
 <p align="center">
-  <img src="docs/penro-v120-parity-matrix.png" alt="Historical capability matrix for Penro Loop v1.2.0" width="100%">
+  <img src="docs/penro-v121-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.1 4-Repo Capability Alignment Matrix" width="100%">
 </p>
 
 [中文](README.md) · Penro Loop v1.2.1 · Node.js 20+ · Zero runtime dependencies

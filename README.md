@@ -1,7 +1,7 @@
 # Codex Live Compact v0.3.0
 
 <p align="center">
-  <img src="docs/penro-v120-parity-matrix.png" alt="Penro Loop v1.2.0 历史功能对照表" width="100%">
+  <img src="docs/penro-v121-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.1 跨四仓能力对齐矩阵" width="100%">
 </p>
 
 [English](README.en.md) · Penro Loop v1.2.1 · Node.js 20+ · 零第三方运行时依赖
