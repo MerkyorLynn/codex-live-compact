@@ -25,6 +25,13 @@ export function rolloutLocation(home,raw,platform=process.platform,canonical=rea
   }
   throw Error('Foreign rollout')
 }
+// Paginated Codex rollouts can append a distinct storage UUID to the thread
+// ID. The suffix is not the owner; rolloutHeader still checks the session.
+const paginatedName = /^rollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})_[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\.jsonl$/i
+function matchesRollout(name,id) {
+  const paginated = paginatedName.exec(name)
+  return paginated ? paginated[1]===id : name.endsWith('-'+id+'.jsonl')
+}
 function inspectRollout(home,x) {
   const {base,name,segments} = rolloutLocation(home,x.transcript_path)
   const directories = []
@@ -38,7 +45,7 @@ function inspectRollout(home,x) {
   const st = regular(file,{bigint:true})
   const path = realPath(file)
   if (!isWithinDir(path,join(base,name)) || !samePath(path,file) ||
-      !basename(path).endsWith('-'+session(x.session_id)+'.jsonl')) throw Error('Foreign rollout')
+      !matchesRollout(basename(path),session(x.session_id))) throw Error('Foreign rollout')
   return {path,directories,st}
 }
 export function rolloutPath(home,x) {

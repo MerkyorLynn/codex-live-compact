@@ -535,6 +535,27 @@ for (const root of ['sessions','archived_sessions']) {
   })
 }
 
+test('paginated rollout suffix is a storage UUID, not the session owner',t=>{
+  const home=temp(t),dir=join(home,'sessions')
+  fs.mkdirSync(dir)
+  const id='01234567-89ab-7cde-8012-3456789abcde',storage='12345678-abcd-7890-aaaa-bbbbbbbbbbbb'
+  const path=suffix=>join(dir,'rollout-2026-01-02T03-04-05-'+id+'_'+suffix+'.jsonl')
+  const req={session_id:id,transcript_path:path(storage),model:'test'}
+  const write=owner=>fs.writeFileSync(req.transcript_path,JSON.stringify({type:'session_meta',
+    payload:{id:owner,session_id:owner,history_mode:'paginated',cwd:home}})+'\n')
+  write(id)
+  assert.deepEqual(handle(home,{...req,hook_event_name:'SessionStart'}),{})
+  assert.equal(state(home,id).rollout.offset,fs.statSync(req.transcript_path).size)
+  assert.equal(readTelemetry(home,req).cwd,home)
+  assert.throws(()=>rolloutPath(home,{...req,session_id:storage}),/Foreign rollout/)
+  for (const suffix of ['other',storage+'_extra']) {
+    fs.copyFileSync(req.transcript_path,path(suffix))
+    assert.throws(()=>readTelemetry(home,{...req,transcript_path:path(suffix)}),/Foreign rollout/)
+  }
+  write(storage)
+  assert.throws(()=>handle(home,{...req,hook_event_name:'SessionStart'}),/Session mismatch/)
+  assert.throws(()=>readTelemetry(home,req),/Session mismatch/)
+})
 test('both rollout readers reject linked archive roots, escapes and foreign paths',t=>{
   const home=temp(t),id='a',archive=join(home,'archived_sessions')
   const name='rollout-a.jsonl',foreign=join(home,'archived_sessions-other')
