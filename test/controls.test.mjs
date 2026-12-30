@@ -21,7 +21,7 @@ test('MCP discovery documents both range forms, paging and session toggles',t=>{
   const proc=spawnSync(process.execPath,['src/mcp-server.js',home],{input,encoding:'utf8'})
   assert.equal(proc.status,0,proc.stderr)
   const [init,list,...results]=proc.stdout.trim().split('\n').map(line=>JSON.parse(line).result)
-  assert.equal(init.serverInfo.version,'0.3.0')
+  assert.equal(init.serverInfo.version,'0.3.1')
   const schema=list.tools[0].inputSchema.properties
   for (const fields of [schema,schema.changes.items.properties]) {
     for (const name of ['start_id','end_id']) {

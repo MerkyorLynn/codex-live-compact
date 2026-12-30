@@ -6,7 +6,11 @@ import { join } from 'node:path'
 import { version } from '../src/bundle.js'
 
 const npm = process.env.npm_execpath
-const [pack] = JSON.parse(execFileSync(process.execPath,[npm,'pack','--dry-run','--json'],{encoding:'utf8'}))
+const args = ['pack','--dry-run','--json']
+if (npm) args.unshift(npm)
+const [pack] = JSON.parse(execFileSync(npm ? process.execPath : 'npm',args,{
+  encoding:'utf8',shell:!npm && process.platform==='win32'
+}))
 const pkg = JSON.parse(readFileSync('package.json','utf8'))
 assert.deepEqual(Object.keys(pkg.dependencies || {}),[])
 assert.deepEqual(Object.keys(pkg.optionalDependencies || {}),[])
@@ -53,14 +57,16 @@ const charts = new Map([
   [join('docs','benchmark','charts','benchmark-codex-v020-paper-swe-longds.png'),'a8dff1665f3ece7be0f63d794c95b54d6650c110a5f9eaf6f7f48c40fbf06b46'],
   [join('docs','benchmark','charts','benchmark-codex-v020-paper-1m.png'),'7dbfc40cb59c577eeb96467166fbf529df64c8e935846170dd8428233963822b']
 ]))
-for (const [path,hash] of [
+for (const [path,hash,embed=']('+path+')'] of [
+  ['docs/penro-v121-parity-matrix.png','ccb6a82018fda085506fff97c0cd5e268fbc143cbef01433431f904d2284ae46','<img src="docs/penro-v121-parity-matrix.png"'],
+  ['docs/benchmark/charts/benchmark-codex-v030-astra-275k.png','9eb0cd418a0efddf126e15983cb0e69661456102926a78174c5b36cd1572266c'],
   ['docs/benchmark/charts/benchmark-codex-v021-fe-be.png','dd25851b731da384b3cd967e22af42168b2283310f60d6ff1f5baafb9538515c'],
   ['docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png','970877fd83ed08f5d7f8d5911528adfdaf285c3e6ebbef66ed27b67135978470'],
   ['docs/benchmark/charts/benchmark-codex-v022-paper-275k.png','e94fd745bf795f6c84ae52cb7017526aacd6d07222df11c5acfd13319257462a']
 ]) {
   charts.set(join(path),hash)
   for (const doc of ['README.md','README.en.md'])
-    assert.equal(readFileSync(doc,'utf8').split(']('+path+')').length,2,doc+' chart '+path)
+    assert.equal(readFileSync(doc,'utf8').split(embed).length,2,doc+' chart '+path)
 }
 const decoder = new TextDecoder('utf-8',{fatal:true})
 function check(text,path,rules=banned) {

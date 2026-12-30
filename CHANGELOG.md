@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.1] - 2026-12-30
+
+- Empty locks left by a crash are now reclaimed after 60 seconds. The package audit verifies both v0.3.0 charts and their embeds in both READMEs.
+- 崩溃后遗留的空锁超过 60 秒即可自动回收。打包审计现已校验两份 README 中的 v0.3.0 图表及其引用。
+
 ## [0.3.0] - 2026-12-29
 
 - Full Penro Loop v1.2.1 alignment keeps cumulative archive feedback in `latest` and validates read and edit arguments separately.

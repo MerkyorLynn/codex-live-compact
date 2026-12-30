@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { join, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { CAP, vault, stats, targetId } from '../src/shadow.js'
+import { CAP, locked, vault, stats, targetId } from '../src/shadow.js'
 import { preview } from '../src/preview.js'
 import { ingressPolicy, policy } from '../src/session-policy.js'
 import { archive } from '../src/ingress.js'
@@ -83,6 +83,20 @@ test('diagnostics survive the omitted middle, short and binary results pass thro
   assert.equal(vault(home,'s').get(result.target).body.toString(),text)
   assert.match(preview('[{"ok":true}]','x',13),/JSON array/)
   assert.match(preview('{"a":1}\n{"a":2}','x',15),/NDJSON/)
+})
+test('empty locks stay busy until stale, even after an interrupted reap',t=>{
+  const base=temp(t), lock=join(base,'.lock'), claim=lock+'.reap'
+  fs.writeFileSync(lock,'')
+  assert.throws(()=>locked(base,()=>assert.fail('fresh lock acquired')), /Vault busy/)
+  assert.equal(fs.statSync(lock).size,0)
+
+  const old=new Date(Date.now()-61_000)
+  fs.utimesSync(lock,old,old)
+  fs.writeFileSync(claim,'')
+  fs.utimesSync(claim,old,old)
+  assert.equal(locked(base,()=>'recovered'),'recovered')
+  assert.equal(fs.existsSync(lock),false)
+  assert.equal(fs.existsSync(claim),false)
 })
 test('dead lock recovery and interrupted staging cleanup',async t=>{
   const home=temp(t),v=vault(home,'a')

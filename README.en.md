@@ -1,10 +1,12 @@
-# Codex Live Compact v0.3.0
+# Codex Live Compact v0.3.1
 
 <p align="center">
   <img src="docs/penro-v121-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.1 4-Repo Capability Alignment Matrix" width="100%">
 </p>
 
 [中文](README.md) · Penro Loop v1.2.1 · Node.js 20+ · Zero runtime dependencies
+
+**v0.3.1** Empty locks left by a crash are now reclaimed after 60 seconds. The package audit verifies both v0.3.0 charts and their embeds in both READMEs.
 
 **v0.3.0** aligns with Penro Loop v1.2.1. Local and flat-rate sessions keep automatic tool previews and fold only under window pressure. The proxy accounts for new tool results and committed edits on the next request. Windows retains native `icacls /save` and `/restore` verification. Run `codex-live-compact install` again after upgrading.
 

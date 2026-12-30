@@ -156,18 +156,38 @@ export function atomic(file,data,{diagnostic=false}={}) {
   } finally { fs.rmSync(tmp,{force:true}) }
 }
 const delay = new Int32Array(new SharedArrayBuffer(4))
-// Only reap the same dead owner's nonce, under a separate exclusive claim.
-// A delayed contender cannot unlink the next writer's lock.
+const STALE_EMPTY_LOCK_MS = 60_000
+// Under an exclusive claim, recheck the dead owner's nonce or the empty file
+// left by a crash between exclusive creation and writing the nonce.
 function recover(lock) {
-  let owner
-  try { owner = readFile(lock,128).toString() } catch { return }
-  if (!/^[1-9]\d*:[a-f0-9-]{36}$/.test(owner)) return
-  try { process.kill(Number(owner.split(':')[0]),0); return }
-  catch (e) { if (e.code !== 'ESRCH') return }
-  const claim = lock+'.reap'
-  try { fs.writeFileSync(claim,'',{flag:'wx',mode:0o600}) } catch { return }
+  let owner, st
   try {
-    if (readFile(lock,128).toString() === owner) fs.unlinkSync(lock)
+    owner = readFile(lock,128).toString()
+    if (owner.length === 0) {
+      st = regular(lock)
+      if (st.size !== 0 || Date.now() - st.mtimeMs <= STALE_EMPTY_LOCK_MS) return
+    }
+  } catch { return }
+  if (owner) {
+    if (!/^[1-9]\d*:[a-f0-9-]{36}$/.test(owner)) return
+    try { process.kill(Number(owner.split(':')[0]),0); return }
+    catch (e) { if (e.code !== 'ESRCH') return }
+  }
+  const claim = lock+'.reap'
+  try { fs.writeFileSync(claim,'',{flag:'wx',mode:0o600}) }
+  catch (e) {
+    if (e.code !== 'EEXIST') return
+    try {
+      if (Date.now() - regular(claim).mtimeMs > STALE_EMPTY_LOCK_MS) fs.unlinkSync(claim)
+    } catch { /* another contender recovered it */ }
+    return
+  }
+  try {
+    if (st) {
+      const current = regular(lock)
+      if (!sameFile(st,current) || current.size !== 0 || current.mtimeMs !== st.mtimeMs) return
+    } else if (readFile(lock,128).toString() !== owner) return
+    fs.unlinkSync(lock)
   } catch { /* another contender recovered it */ }
   finally { fs.unlinkSync(claim) }
 }

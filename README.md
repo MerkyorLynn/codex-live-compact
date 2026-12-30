@@ -1,10 +1,12 @@
-# Codex Live Compact v0.3.0
+# Codex Live Compact v0.3.1
 
 <p align="center">
   <img src="docs/penro-v121-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.1 跨四仓能力对齐矩阵" width="100%">
 </p>
 
 [English](README.en.md) · Penro Loop v1.2.1 · Node.js 20+ · 零第三方运行时依赖
+
+**v0.3.1** 崩溃后遗留的空锁超过 60 秒即可自动回收。打包审计现已校验两份 README 中的 v0.3.0 图表及其引用。
 
 **v0.3.0** 对齐 Penro Loop v1.2.1。本地和包月会话保留工具预览，仅在接近宿主压缩上限时提示折叠。代理按当前请求计入新增工具结果和已提交的替换。Windows 沿用原生 `icacls /save` 和 `/restore` 权限校验。升级后请重新运行 `codex-live-compact install`。
 
