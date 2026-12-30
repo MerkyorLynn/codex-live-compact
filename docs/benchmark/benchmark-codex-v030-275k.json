@@ -1,0 +1,127 @@
+{
+  "updated_at": "2026-12-30T12:16:05+08:00",
+  "plugin_version": "0.3.0",
+  "model": "gpt-6.3-astra",
+  "effort": "xhigh",
+  "window": "native-275k",
+  "judge_model": "k32-flash",
+  "arms": {
+    "stock": {
+      "react8": {
+        "completed": 8,
+        "scored": 8,
+        "correct": 2,
+        "cont_mean_pct": 78.11,
+        "per_stage_pct": [
+          100.0,
+          100.0,
+          95.29,
+          70.83,
+          86.88,
+          27.98,
+          44.54,
+          99.38
+        ],
+        "input_tokens": 95896025,
+        "cached_input_tokens": 94939578,
+        "uncached_input_tokens": 956447,
+        "peak_input_tokens": 244418,
+        "kv_hit_pct": 99.0,
+        "wall_seconds": 8550.1,
+        "native_compactions": 3,
+        "model_context_window": 258400
+      },
+      "longds145": {
+        "completed": 145,
+        "scored_k32flash": 145,
+        "correct_k32flash": 101,
+        "input_tokens": 63143488,
+        "cached_input_tokens": 62478656,
+        "uncached_input_tokens": 664832,
+        "peak_input_tokens": 246890,
+        "kv_hit_pct": 98.95,
+        "wall_seconds": 11826.3,
+        "native_compactions": 2,
+        "model_context_window": 258400
+      }
+    },
+    "live_v022": {
+      "react8": {
+        "completed": 8,
+        "scored": 8,
+        "correct": 2,
+        "cont_mean_pct": 88.64,
+        "per_stage_pct": [
+          100.0,
+          100.0,
+          68.7,
+          94.25,
+          95.39,
+          52.0,
+          99.4,
+          99.38
+        ],
+        "input_tokens": 83023097,
+        "cached_input_tokens": 82128244,
+        "uncached_input_tokens": 894853,
+        "peak_input_tokens": 246711,
+        "kv_hit_pct": 98.92,
+        "wall_seconds": 8357.5,
+        "native_compactions": 3,
+        "model_context_window": 258400
+      },
+      "longds145": {
+        "completed": 145,
+        "scored_k32flash": 145,
+        "correct_k32flash": 105,
+        "input_tokens": 67215529,
+        "cached_input_tokens": 66471354,
+        "uncached_input_tokens": 744175,
+        "peak_input_tokens": 246178,
+        "kv_hit_pct": 98.89,
+        "wall_seconds": 14212.9,
+        "native_compactions": 2,
+        "model_context_window": 258400
+      }
+    },
+    "live_v030": {
+      "react8": {
+        "completed": 8,
+        "scored": 8,
+        "correct": 0,
+        "cont_mean_pct": 67.43,
+        "per_stage_pct": [
+          93.42,
+          90.0,
+          73.1,
+          93.42,
+          30.09,
+          92.14,
+          33.93,
+          33.33
+        ],
+        "input_tokens": 71287389,
+        "cached_input_tokens": 70454845,
+        "uncached_input_tokens": 832544,
+        "peak_input_tokens": 245103,
+        "kv_hit_pct": 98.83,
+        "wall_seconds": 6012.5,
+        "native_compactions": 3,
+        "model_context_window": 258400
+      },
+      "longds145": {
+        "completed": 145,
+        "scored_k32flash": 145,
+        "correct_k32flash": 100,
+        "input_tokens": 70046858,
+        "cached_input_tokens": 69436269,
+        "uncached_input_tokens": 610589,
+        "peak_input_tokens": 245067,
+        "kv_hit_pct": 99.13,
+        "wall_seconds": 8449.2,
+        "native_compactions": 2,
+        "model_context_window": 258400
+      }
+    }
+  }
+}
