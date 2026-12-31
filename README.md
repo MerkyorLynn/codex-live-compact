@@ -10,18 +10,6 @@
 
 **v0.3.0** 对齐 Penro Loop v1.2.1。本地和包月会话保留工具预览，仅在接近宿主压缩上限时提示折叠。代理按当前请求计入新增工具结果和已提交的替换。Windows 沿用原生 `icacls /save` 和 `/restore` 权限校验。升级后请重新运行 `codex-live-compact install`。
 
-### 哪些会话支持自动归档
-
-- **本地编排**的独立 Codex CLI 和 Codex Desktop 在插件启用且受信任时支持完整的 Layer 1（命令钩子和 MCP），可以包装符合条件的命令并归档输出。Layer 1 支持官方 ChatGPT OAuth 登录，不启动监听，不改登录和路由。
-- **云端编排的 ChatGPT Desktop Work Mode**（包括 Windows）即使在连接的电脑上执行工具，也不会分发本插件的本地 `type: "command"` 钩子。[OpenAI 官方 Hooks 文档](https://learn.chatgpt.com/docs/hooks#hooks-with-cloud-orchestration)说明，云端编排仅在符合条件的托管工作区支持 Global MCP Hooks。已连接本插件的 MCP 工具时，仍可用 `stats` 查看统计，用 `read` 和 `find` 回读可访问的现有档案。仅连接 MCP 无法启用命令自动归档。
-- **Layer 2** 是可选的本机回环代理，供单独配置的 API Key 提供商使用。请勿将订阅会话指向代理。
-
-运行 `codex-live-compact doctor --json`。在 `host` 中，`installed` 检查本地插件包，`mcpConnected` 表示 doctor 自行发起的握手结果，`hooksRegistered` 检查本地注册及信任配置。只有 `lastObservedDispatch` 反映当前版本是否在此 Codex 主目录实际收到过钩子事件。本地自检通过时，分发仍可能是 `unverified`。无法检查的项目标为 `unknown`。
-
-用 `live_compact_context {"action":"stats"}` 查看会话的 `lastPreToolUse`、`lastHookError` 和 `lifecycle`。分别核对改写返回 `rewriteReturned`、执行器启动 `runnerStarted` 和归档提交 `archiveCommitted`，再查看 `archivedOutputs` 与 `rawBytes`。连续查询保留查询前的判断。只读复核（`review_only`）不会写入。独立诊断文件 `$CODEX_HOME/.live-compact-diagnostics.json` 最多保留 64 个会话的散列键、插件版本、事件名、时间、状态标记和脱敏的错误类别、阶段与代码，不记录命令、路径、凭据或原始会话 ID。诊断写入失败不会影响命令。若档案权限无法验证，可通过 `doctor` 查看 `lifecycle.lastSanitizedError`。
-
-**v0.2.2 更新** · 修复 Windows Codex CLI/Desktop 下两项关键兼容性问题：按平台原生路径分隔符计算插件内容摘要（解决 7 个钩子误报 `modified`）并改用 PowerShell 调用运算符 `& '...'` 启动钩子（解决 `UnexpectedToken` 退出码 1）；同时增强 Windows `codex.cmd` 探测、`doctor` 分项报错隔离、抑制 PowerShell `CLIXML` 噪音，并在 `stats` 中暴露最近一次钩子错误（`lastHookError`）。Windows 用户升级后请重新执行 `install`。
-
 ## 最新实测基准（`v0.3.0` · Penro Loop v1.2.1 · GPT-6.3-Astra xhigh 原生 275K · K3.2 Flash 终判）
 
 `gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` · `arXiv:2612.27532` §4.2 Table 3 · 原生 `275K`（`258.4K` 有效窗）同窗三代对照（`React-8` 官方 Playwright + Vitest 核验；`LongDS-145` 全部 3 组由 **Kimi Code `K3.2 Flash` (`temp=1`)** 统一终判；原始结构化数据见 [`docs/benchmark/benchmark-codex-v030-275k.json`](docs/benchmark/benchmark-codex-v030-275k.json)）：
@@ -50,6 +38,18 @@
 ![Codex Live Compact v0.2.1 论文对齐长程基准实测](docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png)
 
 </details>
+
+### 哪些会话支持自动归档
+
+- **本地编排**的独立 Codex CLI 和 Codex Desktop 在插件启用且受信任时支持完整的 Layer 1（命令钩子和 MCP），可以包装符合条件的命令并归档输出。Layer 1 支持官方 ChatGPT OAuth 登录，不启动监听，不改登录和路由。
+- **云端编排的 ChatGPT Desktop Work Mode**（包括 Windows）即使在连接的电脑上执行工具，也不会分发本插件的本地 `type: "command"` 钩子。[OpenAI 官方 Hooks 文档](https://learn.chatgpt.com/docs/hooks#hooks-with-cloud-orchestration)说明，云端编排仅在符合条件的托管工作区支持 Global MCP Hooks。已连接本插件的 MCP 工具时，仍可用 `stats` 查看统计，用 `read` 和 `find` 回读可访问的现有档案。仅连接 MCP 无法启用命令自动归档。
+- **Layer 2** 是可选的本机回环代理，供单独配置的 API Key 提供商使用。请勿将订阅会话指向代理。
+
+运行 `codex-live-compact doctor --json`。在 `host` 中，`installed` 检查本地插件包，`mcpConnected` 表示 doctor 自行发起的握手结果，`hooksRegistered` 检查本地注册及信任配置。只有 `lastObservedDispatch` 反映当前版本是否在此 Codex 主目录实际收到过钩子事件。本地自检通过时，分发仍可能是 `unverified`。无法检查的项目标为 `unknown`。
+
+用 `live_compact_context {"action":"stats"}` 查看会话的 `lastPreToolUse`、`lastHookError` 和 `lifecycle`。分别核对改写返回 `rewriteReturned`、执行器启动 `runnerStarted` 和归档提交 `archiveCommitted`，再查看 `archivedOutputs` 与 `rawBytes`。连续查询保留查询前的判断。只读复核（`review_only`）不会写入。独立诊断文件 `$CODEX_HOME/.live-compact-diagnostics.json` 最多保留 64 个会话的散列键、插件版本、事件名、时间、状态标记和脱敏的错误类别、阶段与代码，不记录命令、路径、凭据或原始会话 ID。诊断写入失败不会影响命令。若档案权限无法验证，可通过 `doctor` 查看 `lifecycle.lastSanitizedError`。
+
+**v0.2.2 更新** · 修复 Windows Codex CLI/Desktop 下两项关键兼容性问题：按平台原生路径分隔符计算插件内容摘要（解决 7 个钩子误报 `modified`）并改用 PowerShell 调用运算符 `& '...'` 启动钩子（解决 `UnexpectedToken` 退出码 1）；同时增强 Windows `codex.cmd` 探测、`doctor` 分项报错隔离、抑制 PowerShell `CLIXML` 噪音，并在 `stats` 中暴露最近一次钩子错误（`lastHookError`）。Windows 用户升级后请重新执行 `install`。
 
 | 能力 | Layer 1 · 官方登录 Hook + MCP | Layer 2 · 自定义提供商 + 本地代理 |
 | --- | --- | --- |

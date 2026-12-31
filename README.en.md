@@ -10,18 +10,6 @@
 
 **v0.3.0** aligns with Penro Loop v1.2.1. Local and flat-rate sessions keep automatic tool previews and fold only under window pressure. The proxy accounts for new tool results and committed edits on the next request. Windows retains native `icacls /save` and `/restore` verification. Run `codex-live-compact install` again after upgrading.
 
-### Where automatic archiving works
-
-- **Local orchestration** in standalone Codex CLI and locally orchestrated Codex Desktop supports full Layer 1 (command hooks and MCP) when the plugin is enabled and trusted. Eligible shell commands can be wrapped and archived. Layer 1 works with official ChatGPT OAuth, starts no listener and leaves provider routing alone.
-- **Cloud-orchestrated ChatGPT Desktop Work Mode**, including on Windows, does not dispatch this plugin’s local `type: "command"` hooks, even for tools executing on a connected computer. [OpenAI’s Hooks documentation](https://learn.chatgpt.com/docs/hooks#hooks-with-cloud-orchestration) limits cloud hook support to Global MCP Hooks in eligible managed workspaces. When the MCP tool is connected, `stats`, `read` and `find` still work for accessible archives. An MCP connection alone cannot enable automatic shell archiving.
-- **Layer 2** is an optional loopback proxy for a separate API-key provider. Never point a subscription session at it.
-
-Run `codex-live-compact doctor --json`. Under `host`, `installed` checks the local bundle, `mcpConnected` reports the doctor's own handshake, and `hooksRegistered` checks the local registration and trust configuration. Only `lastObservedDispatch` reports whether this version has actually observed a live hook in this Codex home. A local check can pass while dispatch remains `unverified`. An unavailable check is `unknown`.
-
-Use `live_compact_context {"action":"stats"}` for the session. Inspect `lastPreToolUse`, `lastHookError` and `lifecycle`. Follow `rewriteReturned`, `runnerStarted` and `archiveCommitted` separately, then check `archivedOutputs` and `rawBytes`. Repeated stats inspections preserve the preceding decision. Recorded reviews (`review_only`) make no writes. The independent, best-effort `$CODEX_HOME/.live-compact-diagnostics.json` retains up to 64 hashed session keys, plugin version, event names, times, flags and sanitized error categories, stages and codes. It omits commands, paths, credentials and raw session IDs. If the vault ACL cannot be verified, use `doctor` to inspect `lifecycle.lastSanitizedError`.
-
-**New in v0.2.2** · Fixed two Windows Codex CLI/Desktop P0 issues: compute plugin trust fingerprints with platform-native path separators (`\` on Windows, fixing `modified` status across all 7 hooks) and launch Windows hooks via PowerShell `& '...'` call-operator syntax (fixing `UnexpectedToken` exit code 1). Also added `codex.cmd` detection fallback, per-check `doctor` error isolation, PowerShell `CLIXML` suppression, and `lastHookError` telemetry in `stats`. Windows users should re-run `install` after upgrading.
-
 ## Latest Benchmark (`v0.3.0` · Penro Loop v1.2.1 · GPT-6.3-Astra xhigh Native 275K · K3.2 Flash Judge)
 
 `gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` · `arXiv:2612.27532` §4.2 Table 3 · Native `275K` (`258.4K` usable window); all three LongDS-145 arms judged uniformly by **Kimi Code `K3.2 Flash` (`temp=1`)**; full structured JSON in [`docs/benchmark/benchmark-codex-v030-275k.json`](docs/benchmark/benchmark-codex-v030-275k.json):
@@ -50,6 +38,18 @@ Use `live_compact_context {"action":"stats"}` for the session. Inspect `lastPreT
 ![Codex Live Compact v0.2.1 Paper-Aligned SWE + LongDS Benchmark](docs/benchmark/charts/benchmark-codex-v021-paper-swe-longds.png)
 
 </details>
+
+### Where automatic archiving works
+
+- **Local orchestration** in standalone Codex CLI and locally orchestrated Codex Desktop supports full Layer 1 (command hooks and MCP) when the plugin is enabled and trusted. Eligible shell commands can be wrapped and archived. Layer 1 works with official ChatGPT OAuth, starts no listener and leaves provider routing alone.
+- **Cloud-orchestrated ChatGPT Desktop Work Mode**, including on Windows, does not dispatch this plugin’s local `type: "command"` hooks, even for tools executing on a connected computer. [OpenAI’s Hooks documentation](https://learn.chatgpt.com/docs/hooks#hooks-with-cloud-orchestration) limits cloud hook support to Global MCP Hooks in eligible managed workspaces. When the MCP tool is connected, `stats`, `read` and `find` still work for accessible archives. An MCP connection alone cannot enable automatic shell archiving.
+- **Layer 2** is an optional loopback proxy for a separate API-key provider. Never point a subscription session at it.
+
+Run `codex-live-compact doctor --json`. Under `host`, `installed` checks the local bundle, `mcpConnected` reports the doctor's own handshake, and `hooksRegistered` checks the local registration and trust configuration. Only `lastObservedDispatch` reports whether this version has actually observed a live hook in this Codex home. A local check can pass while dispatch remains `unverified`. An unavailable check is `unknown`.
+
+Use `live_compact_context {"action":"stats"}` for the session. Inspect `lastPreToolUse`, `lastHookError` and `lifecycle`. Follow `rewriteReturned`, `runnerStarted` and `archiveCommitted` separately, then check `archivedOutputs` and `rawBytes`. Repeated stats inspections preserve the preceding decision. Recorded reviews (`review_only`) make no writes. The independent, best-effort `$CODEX_HOME/.live-compact-diagnostics.json` retains up to 64 hashed session keys, plugin version, event names, times, flags and sanitized error categories, stages and codes. It omits commands, paths, credentials and raw session IDs. If the vault ACL cannot be verified, use `doctor` to inspect `lifecycle.lastSanitizedError`.
+
+**New in v0.2.2** · Fixed two Windows Codex CLI/Desktop P0 issues: compute plugin trust fingerprints with platform-native path separators (`\` on Windows, fixing `modified` status across all 7 hooks) and launch Windows hooks via PowerShell `& '...'` call-operator syntax (fixing `UnexpectedToken` exit code 1). Also added `codex.cmd` detection fallback, per-check `doctor` error isolation, PowerShell `CLIXML` suppression, and `lastHookError` telemetry in `stats`. Windows users should re-run `install` after upgrading.
 
 | Capability | Layer 1 · native hooks + MCP | Layer 2 · custom provider + proxy |
 | --- | --- | --- |
