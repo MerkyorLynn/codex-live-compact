@@ -57,7 +57,7 @@ test('hook stdin archives the last top-level tool_response verbatim, including e
   assert.equal(fieldSpan(input,'missing'),undefined)
   const p=spawnSync(process.execPath,['src/index.js',home],{input,encoding:'utf8'})
   assert.equal(p.status,0,p.stderr)
-  assert.match(p.stdout,/shadow:ingress:/)
+  assert.deepEqual(JSON.parse(p.stdout),{})
   const store=vault(home,'test')
   const [meta]=store.list()
   assert.equal(meta.bytes,Buffer.byteLength(value))

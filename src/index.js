@@ -59,7 +59,19 @@ function hookNotice(s,fresh=true) {
       (s.latest < window * 0.72 && s.latest + (s.brakingMargin || 0) < window * 0.85)) return ''
   s.checkpointNotified = true
   s.notices = (s.notices || 0)+1
-  return '<live_compact_notice>Context is near native compaction. At a stable boundary use live_compact_context checkpoint. Preserve constraints, decisions, failures, files and next actions. Use read or find for exact evidence.</live_compact_notice>'
+  return checkpointNotice
+}
+const checkpointNotice = '<live_compact_notice>Context is near native compaction. At a stable boundary use live_compact_context checkpoint. Preserve constraints, decisions, failures, files and next actions. Use read or find for exact evidence.</live_compact_notice>'
+// Codex records tool-hook context before the matching output. Keep only IDs
+// until the next prompt; a single tool finishing is not a batch boundary.
+function takeToolNotices(s) {
+  const lines = []
+  if (s.pendingCheckpoint) lines.push(checkpointNotice)
+  for (const target of s.pendingMcpTargets ?? [])
+    lines.push('[shadow:'+target+'] MCP result retained. Recall via live_compact_context read.')
+  delete s.pendingCheckpoint
+  delete s.pendingMcpTargets
+  return lines.length ? lines.join('\n')+'\n' : ''
 }
 // Even the keys of a tool input can contain private data. Keep only fixed
 // protocol vocabulary and never copy arguments or the replacement command.
@@ -107,18 +119,19 @@ export function handle(home,x,win=process.platform==='win32',source) {
       x.tool_input?.action==='stats') return {}
   if (x.review_only===true) return event==='PreToolUse' ? processHook(home,x,win) : {}
   try {
-    const result = processHook(home,x,win,source)
+    const diagnostics = {}
+    const result = processHook(home,x,win,source,diagnostics)
     const out = result.hookSpecificOutput
     observe(home,x.session_id,{event,
       rewrite:event==='PreToolUse' ? !!out?.updatedInput : undefined,
-      committed:event==='PostToolUse' && out?.additionalContext?.startsWith('[shadow:')})
+      committed:diagnostics.archived})
     return result
   } catch (err) {
     observe(home,x.session_id,{event,rewrite:event==='PreToolUse' ? false : undefined,error:sanitizedError(err,'hook')})
     throw err
   }
 }
-function processHook(home,x,win,source) {
+function processHook(home,x,win,source,diagnostics={}) {
   const id = session(x.session_id), event = x.hook_event_name
   const output = fields => ({hookSpecificOutput:{hookEventName:event,...fields}})
   if (event==='PreToolUse' && x.review_only===true) {
@@ -130,7 +143,14 @@ function processHook(home,x,win,source) {
     let change
     const s = state(home,id,s=>{
       additionalContext = updateUsage(home,x,s)
+      if (event==='UserPromptSubmit' && !s.disabled && !s.frozen && !proxyActive(s))
+        additionalContext = takeToolNotices(s)+additionalContext
       if (event==='PreToolUse') {
+        // Usage-only samples without a tool are not dispatches.
+        if (additionalContext && (x.tool_name || x.tool_use_id)) {
+          s.pendingCheckpoint = true
+          additionalContext = ''
+        }
         const result = evaluateRewrite(home,x,s,win)
         change = result.change
         delete s.beforeStats // legacy snapshot from earlier stats hooks
@@ -167,12 +187,16 @@ function processHook(home,x,win,source) {
       observeRead(s,x.tool_name,x.tool_input,failed)
       if (mcp) {
         const result = archiveOutput(home,id,s,Buffer.from(raw),{mcp:true,failed})
-        if (result) additionalContext = '[shadow:'+result.target+'] MCP result retained. Recall via live_compact_context read.\n'
+        if (result) {
+          diagnostics.archived = true
+          s.pendingMcpTargets = [...(s.pendingMcpTargets ?? []),result.target].slice(-8)
+        }
       }
       node(s,'work',tokens(raw))
       // With no rollout yet, use visible nodes until provider measurements arrive.
-      if (!s.latest) additionalContext += hookNotice(s)
+      if (!s.latest && hookNotice(s)) s.pendingCheckpoint = true
     })
+    return {}
   } else if (event!=='PostModelRequest') {
     const s = state(home,id)
     if (s.disabled || (s.frozen && event!=='PostCompact')) return {}

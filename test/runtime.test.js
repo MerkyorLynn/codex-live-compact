@@ -229,15 +229,51 @@ test('MCP delivered JSON retained without false savings or unmeasured notices',t
   const home=temp(t)
   const req={session_id:'one',hook_event_name:'PostToolUse',tool_name:'mcp__other__log',
     tool_response:{content:[{type:'text',text:'x'.repeat(70000)}]}}
-  const first=handle(home,req).hookSpecificOutput
-  assert.ok(!('updatedMCPToolOutput' in first))
-  assert.match(first.additionalContext,/shadow:ingress/)
-  assert.doesNotMatch(first.additionalContext,/live_compact_notice/)
+  assert.deepEqual(handle(home,req),{})
+  assert.equal(context(home,'one',{action:'stats'}).lifecycle.archiveCommitted,true)
   const v=vault(home,'one')
   assert.deepEqual(JSON.parse(v.get(v.list()[0].target).body),req.tool_response)
-  assert.doesNotMatch(handle(home,req).hookSpecificOutput.additionalContext,/live_compact_notice/)
+  assert.deepEqual(handle(home,{...req,tool_use_id:'exec-second'}),{})
+  const prompt=session_id=>handle(home,{session_id,hook_event_name:'UserPromptSubmit',prompt:'continue'})
+  assert.deepEqual(prompt('other'),{})
+  const text=prompt('one').hookSpecificOutput.additionalContext
+  const targets=v.list().map(m=>m.target)
+  assert.equal(targets.length,2)
+  assert.deepEqual(text.match(/ingress:[a-f0-9]{32}/g).sort(),targets.sort())
+  assert.doesNotMatch(text,/live_compact_notice|xxxx/)
+  assert.deepEqual(prompt('one'),{})
   assert.equal(context(home,'one',{action:'stats'}).savedBytes,0)
   assert.deepEqual(handle(home,{...req,tool_name:'mcp__live_compact__live_compact_context'}),{})
+})
+test('tool-time checkpoints do not split calls from results or interfere with rewrites',t=>{
+  const home=temp(t)
+  fs.writeFileSync(join(home,'probe'),'x'.repeat(65536))
+  const x={...pre('cat probe'),cwd:home,tool_use_id:'call-1',model_context_window:57000,
+    token_usage:{input_tokens:41000}}
+  const {hookSpecificOutput:out}=handle(home,x)
+  assert.equal(out.permissionDecision,'allow')
+  assert.match(out.updatedInput.command,/shell-runner\.js/)
+  assert.equal(out.additionalContext,undefined)
+  const prompt=()=>handle(home,{session_id:'one',hook_event_name:'UserPromptSubmit',prompt:'continue'})
+  assert.match(prompt().hookSpecificOutput.additionalContext,/live_compact_notice/)
+  assert.deepEqual(prompt(),{})
+})
+test('MCP pointer backlog is bounded, skips frozen prompts and clears on disable',t=>{
+  const home=temp(t),session_id='one'
+  const hook=(hook_event_name,fields)=>handle(home,{session_id,hook_event_name,...fields})
+  const control=(action,fields)=>context(home,session_id,{action,...fields})
+  const mcp=()=>hook('PostToolUse',{tool_name:'mcp__probe',tool_response:{value:'x'.repeat(70000)}})
+  for (let i=0;i<10;i++) assert.deepEqual(mcp(),{})
+  assert.equal(vault(home,session_id).list().length,10)
+  control('freeze',{freeze:true})
+  assert.deepEqual(hook('UserPromptSubmit'),{})
+  control('freeze',{freeze:false})
+  const text=hook('UserPromptSubmit').hookSpecificOutput.additionalContext
+  assert.equal(text.match(/shadow:ingress:/g).length,8)
+  assert.deepEqual(mcp(),{})
+  control('disable')
+  control('enable')
+  assert.deepEqual(hook('UserPromptSubmit'),{})
 })
 test('native snapshot captures exact lines, edited paths, errors and ancestry, map injected once',t=>{
   const home=temp(t),id='child'
@@ -499,6 +535,27 @@ for (const root of ['sessions','archived_sessions']) {
   })
 }
 
+test('paginated rollout suffix is a storage UUID, not the session owner',t=>{
+  const home=temp(t),dir=join(home,'sessions')
+  fs.mkdirSync(dir)
+  const id='01234567-89ab-7cde-8012-3456789abcde',storage='12345678-abcd-7890-aaaa-bbbbbbbbbbbb'
+  const path=suffix=>join(dir,'rollout-2026-01-02T03-04-05-'+id+'_'+suffix+'.jsonl')
+  const req={session_id:id,transcript_path:path(storage),model:'test'}
+  const write=owner=>fs.writeFileSync(req.transcript_path,JSON.stringify({type:'session_meta',
+    payload:{id:owner,session_id:owner,history_mode:'paginated',cwd:home}})+'\n')
+  write(id)
+  assert.deepEqual(handle(home,{...req,hook_event_name:'SessionStart'}),{})
+  assert.equal(state(home,id).rollout.offset,fs.statSync(req.transcript_path).size)
+  assert.equal(readTelemetry(home,req).cwd,home)
+  assert.throws(()=>rolloutPath(home,{...req,session_id:storage}),/Foreign rollout/)
+  for (const suffix of ['other',storage+'_extra']) {
+    fs.copyFileSync(req.transcript_path,path(suffix))
+    assert.throws(()=>readTelemetry(home,{...req,transcript_path:path(suffix)}),/Foreign rollout/)
+  }
+  write(storage)
+  assert.throws(()=>handle(home,{...req,hook_event_name:'SessionStart'}),/Session mismatch/)
+  assert.throws(()=>readTelemetry(home,req),/Session mismatch/)
+})
 test('both rollout readers reject linked archive roots, escapes and foreign paths',t=>{
   const home=temp(t),id='a',archive=join(home,'archived_sessions')
   const name='rollout-a.jsonl',foreign=join(home,'archived_sessions-other')
