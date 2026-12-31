@@ -22,12 +22,12 @@ try {
   else if (command==='proxy') {
     if (positionals.length!==1 || values.session || values['dry-run'] || values['purge-shadow']) throw Error(usage)
     const server = await startProxy({home,port:values.port,upstream:values.upstream})
+    for (const sig of ['SIGINT','SIGTERM']) process.once(sig,()=>server.close())
     const url = 'http://'+loopback+':'+server.address().port+'/v1'
     if (values['print-config']) console.log(['[model_providers.live_compact_api]',
       'name = "Live Compact API"','base_url = "'+url+'"','wire_api = "responses"',
       'env_key = "OPENAI_API_KEY"','requires_openai_auth = false','supports_websockets = false'].join('\n'))
     else console.log(JSON.stringify({base_url:url}))
-    for (const sig of ['SIGINT','SIGTERM']) process.once(sig,()=>server.close())
   }
   else if (['preset','freeze','unfreeze','disable','enable'].includes(command)) {
     if (!values.session || positionals.length!==(command==='preset'?2:1) || values['dry-run'] || values['purge-shadow']) throw Error(usage)
