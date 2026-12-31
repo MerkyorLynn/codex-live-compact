@@ -1,10 +1,15 @@
-# Codex Live Compact v0.3.1
+# Codex Live Compact v0.3.2
 
 <p align="center">
   <img src="docs/penro-v121-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.1 跨四仓能力对齐矩阵" width="100%">
 </p>
 
 [English](README.en.md) · Penro Loop v1.2.1 · Node.js 20+ · 零第三方运行时依赖
+
+**v0.3.2** · 2026-12-31 · 感谢 @TbK0ng 提交 [PR #7](https://github.com/MerkyorLynn/codex-live-compact/pull/7)。
+
+- Layer 1 的 `PreToolUse` 和 `PostToolUse` 钩子将 `<live_compact_notice>` 和 MCP 归档指针推迟到下一次 `UserPromptSubmit` 发送，避免在 `custom_tool_call` 或 `function_call` 与其结果之间插入 `developer` 消息，防止严格校验 Responses 消息顺序的服务商拒绝下一轮请求（修复 [#6](https://github.com/MerkyorLynn/codex-live-compact/issues/6)）。
+- `SessionStart` 和 rollout 遥测现已支持分页文件名（`rollout-...-<sessionUUID>_<storageUUID>.jsonl`）。文件名中的会话 UUID 和文件头记录的会话 ID 仍须与当前会话一致。
 
 **v0.3.1** 崩溃后遗留的空锁超过 60 秒即可自动回收。打包审计现已校验两份 README 中的 v0.3.0 图表及其引用。
 

@@ -1,10 +1,15 @@
-# Codex Live Compact v0.3.1
+# Codex Live Compact v0.3.2
 
 <p align="center">
   <img src="docs/penro-v121-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.1 4-Repo Capability Alignment Matrix" width="100%">
 </p>
 
 [中文](README.md) · Penro Loop v1.2.1 · Node.js 20+ · Zero runtime dependencies
+
+**v0.3.2** · 2026-12-31 · Thanks to @TbK0ng for [PR #7](https://github.com/MerkyorLynn/codex-live-compact/pull/7).
+
+- Layer 1 `PreToolUse` and `PostToolUse` hooks now defer `<live_compact_notice>` and MCP archive pointers to the next `UserPromptSubmit`. This keeps `developer` messages out of the gap between a `custom_tool_call` or `function_call` and its result, so strict Responses providers accept the next turn (fixes [#6](https://github.com/MerkyorLynn/codex-live-compact/issues/6)).
+- `SessionStart` and rollout telemetry now recognize paginated filenames (`rollout-...-<sessionUUID>_<storageUUID>.jsonl`). Both still require the session UUID in the filename and the rollout header to match the current session.
 
 **v0.3.1** Empty locks left by a crash are now reclaimed after 60 seconds. The package audit verifies both v0.3.0 charts and their embeds in both READMEs.
 

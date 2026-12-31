@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.2] - 2026-12-31
+
+Thanks to @TbK0ng for [PR #7](https://github.com/MerkyorLynn/codex-live-compact/pull/7).
+
+- Layer 1 `PreToolUse` and `PostToolUse` hooks now defer `<live_compact_notice>` and MCP archive pointers to the next `UserPromptSubmit`. This keeps `developer` messages out of the gap between a `custom_tool_call` or `function_call` and its result, so strict Responses providers accept the next turn (fixes [#6](https://github.com/MerkyorLynn/codex-live-compact/issues/6)).
+- `SessionStart` and rollout telemetry now recognize paginated filenames (`rollout-...-<sessionUUID>_<storageUUID>.jsonl`). Both still require the session UUID in the filename and the rollout header to match the current session.
+
+- Layer 1 的 `PreToolUse` 和 `PostToolUse` 钩子将 `<live_compact_notice>` 和 MCP 归档指针推迟到下一次 `UserPromptSubmit` 发送，避免在 `custom_tool_call` 或 `function_call` 与其结果之间插入 `developer` 消息，防止严格校验 Responses 消息顺序的服务商拒绝下一轮请求（修复 [#6](https://github.com/MerkyorLynn/codex-live-compact/issues/6)）。
+- `SessionStart` 和 rollout 遥测现已支持分页文件名（`rollout-...-<sessionUUID>_<storageUUID>.jsonl`）。文件名中的会话 UUID 和文件头记录的会话 ID 仍须与当前会话一致。
+
 ## [0.3.1] - 2026-12-30
 
 - Empty locks left by a crash are now reclaimed after 60 seconds. The package audit verifies both v0.3.0 charts and their embeds in both READMEs.

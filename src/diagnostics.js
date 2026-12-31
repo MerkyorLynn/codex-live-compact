@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { atomic, digest, readFile } from './shadow.js'
 
-export const version = '0.3.1'
+export const version = '0.3.2'
 export const events = ['SessionStart','UserPromptSubmit','PreToolUse','PostToolUse','PostModelRequest','PreCompact','PostCompact']
 const codes = new Set(['ESHADOWACL','EACCES','EPERM','EIO','ENOENT','ENOSPC','EBUSY','EROFS','ETIMEDOUT',
   'EPIPE','ESUBPROCESS','EINVAL','EUNKNOWN'])
