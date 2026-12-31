@@ -530,9 +530,14 @@ for (const type of ['event_msg','token_count']) for (const withIds of [false,tru
         assert.equal(s.policy.cfg.regime,next===model ? 'known_cloud' : 'unlisted_cloud')
         assert.deepEqual(s.policy.cfg.rates,next===model ? [2.5,0.25,15] : [1,0.05,5])
         assert.equal(s.policy.cfg.usableWindow,next===model ? 65000 : 247500)
-        assert.equal(/checkpoint/.test(result.hookSpecificOutput?.additionalContext ?? ''),next===model && n===3)
+        if (path==='PreToolUse') assert.equal(result.hookSpecificOutput?.additionalContext,undefined)
+        else assert.equal(/checkpoint/.test(result.hookSpecificOutput?.additionalContext ?? ''),next===model && n===3)
       }
       assert.equal(current().policy.cfg.lambda,next===model ? 1 : 3)
+      if (path==='PreToolUse') {
+        const prompt = hook('UserPromptSubmit',{turn_id:'following',prompt:'continue'})
+        assert.equal(/checkpoint/.test(prompt.hookSpecificOutput?.additionalContext ?? ''),next===model)
+      }
     })
   }
 }
