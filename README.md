@@ -15,17 +15,21 @@
 
 **v0.3.0** 对齐 Penro Loop v1.2.1。本地和包月会话保留工具预览，仅在接近宿主压缩上限时提示折叠。代理按当前请求计入新增工具结果和已提交的替换。Windows 沿用原生 `icacls /save` 和 `/restore` 权限校验。升级后请重新运行 `codex-live-compact install`。
 
-## 最新实测基准（`v0.3.0` · Penro Loop v1.2.1 · GPT-6.3-Astra xhigh 原生 275K · K3.2 Flash 终判）
+## 最新实测基准（`v0.3.2` · Penro Loop v1.2.1 · GPT-6.3-Astra xhigh 原生 275K · K3.2 Flash 终判）
 
-`gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` · `arXiv:2612.27532` §4.2 Table 3 · 原生 `275K`（`258.4K` 有效窗）同窗三代对照（`React-8` 官方 Playwright + Vitest 核验；`LongDS-145` 全部 3 组由 **Kimi Code `K3.2 Flash` (`temp=1`)** 统一终判；原始结构化数据见 [`docs/benchmark/benchmark-codex-v030-275k.json`](docs/benchmark/benchmark-codex-v030-275k.json)）：
+`gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` · `arXiv:2612.27532` §4.2 Table 3 · 原生 `275K`（`258.4K` 有效窗）「Stock 原版 vs `v0.3.2`」同窗配对全量实测（`React-8` 官方 Playwright + Vitest 核验；`LongDS-145` 由 **Kimi Code `K3.2 Flash` (`temp=1`)** 统一终判；原始结构化数据见 [`docs/benchmark/benchmark-codex-v032-275k.json`](docs/benchmark/benchmark-codex-v032-275k.json)）：
 
-- **三项资源开销全部创三代最低**：双赛道全集总输入 **`159.04M → 141.33M（−11.13%，省 1,771 万 Token；React-8 单轨直降 −25.66% / 省 2,461 万）`**；未缓存计费输入双轨同降 **`1,621.3K → 1,443.1K（−10.99% vs 原版，−11.95% vs v0.2.2）`**；端到端墙钟狂快 **98.6 分钟（`20,376s → 14,462s, −29.0%`）**。
-- **LongDS-145 KV `99.13%` 全场第一 & 终盘反超**：K3.2 Flash 同口径 **`100/145 (68.97%)`**（与原版 `101/145` 持平，其中 `food 28→30`、`movies 20→23` 均胜出），未缓存降 `−8.2%`、提速 **56.3 分钟**；React-8 真实触发 **归档 28 份 / 召回 20 次（71.4% 精准召回率）/ 锚点 1 枚**，并在 `S4 (+22.6pp)` / `S6 (+64.2pp)` 大胜原版（`S5/S7/S8` 存在单次构建方差，详见图表诚实披露）。
+- **双赛道精度全面反超原版**：`React-8` 8 阶连续均分 **`78.11% → 98.59%（+20.48 pp）`**，拿下 **`3/8` 满分（`S1/S2/S4 100%`）** 且全 8 阶稳健 **`≥ 95.24%`**（彻底消除原版 `S6 28.0% / S7 44.5%` 断崖失分）；`LongDS-145` K3.2 Flash 同口径 **`101/145 → 106/145（73.10%，+5 题）`**，4 域胜 3 域（`food 28→29`、`eq 18→20`、`movies 20→24`）。
+- **端到端狂快 63.0 分钟（`−18.5%`）+ 双轨降未缓 + KV 稳破 `99.05%`**：全集耗时 `20,376s → 16,599s`（SWE 快 `28.6m / −20.1%`，LongDS 快 `34.3m / −17.4%`）；未缓存计费输入双轨齐降 **`1,621.3K → 1,529.1K（−5.7%`；SWE `−8.2%`、总输入 `−3.6%`）**，全集 KV **`99.05%`** 双轨超原版；L1 精准归档 **`141` 份**（SWE `135` 份 + LongDS `6` 份）净拦截 **`147.9K`** 噪声且 **`0` 误切回读**。
 
-![Codex Live Compact v0.3.0 原生 275K 论文 §4.2 基准全量实测](docs/benchmark/charts/benchmark-codex-v030-astra-275k.png)
+![Codex Live Compact v0.3.2 原生 275K 论文 §4.2 基准全量实测](docs/benchmark/charts/benchmark-codex-v032-astra-275k.png)
 
 <details>
-<summary>历史版本基准图（v0.2.2 275K 实测：React-8 88.64% / LongDS K3.2 105/145、v0.2.1 前后端 26 题 &amp; 论文 §4.1）</summary>
+<summary>历史版本基准图（v0.3.0 / v0.2.2 275K 实测、v0.2.1 前后端 26 题 &amp; 论文 §4.1）</summary>
+
+### `v0.3.0` · GPT-6.3-Astra xhigh 原生 275K 论文 §4.2（[`benchmark-codex-v030-275k.json`](docs/benchmark/benchmark-codex-v030-275k.json)）
+
+- 全集总输入 `159.04M → 141.33M (−11.13%)`，未缓存 `−10.99%`，耗时快 `98.6m (−29.0%)`；`LongDS-145` `100/145`（KV `99.13%`），`React-8` 均分 `67.43%`（归档 28 / 召回 20）。
 
 ### `v0.2.2` · GPT-6.3-Astra xhigh 原生 275K 论文 §4.2 全量 306 轮
 

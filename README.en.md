@@ -15,17 +15,21 @@
 
 **v0.3.0** aligns with Penro Loop v1.2.1. Local and flat-rate sessions keep automatic tool previews and fold only under window pressure. The proxy accounts for new tool results and committed edits on the next request. Windows retains native `icacls /save` and `/restore` verification. Run `codex-live-compact install` again after upgrading.
 
-## Latest Benchmark (`v0.3.0` · Penro Loop v1.2.1 · GPT-6.3-Astra xhigh Native 275K · K3.2 Flash Judge)
+## Latest Benchmark (`v0.3.2` · Penro Loop v1.2.1 · GPT-6.3-Astra xhigh Native 275K · K3.2 Flash Judge)
 
-`gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` · `arXiv:2612.27532` §4.2 Table 3 · Native `275K` (`258.4K` usable window); all three LongDS-145 arms judged uniformly by **Kimi Code `K3.2 Flash` (`temp=1`)**; full structured JSON in [`docs/benchmark/benchmark-codex-v030-275k.json`](docs/benchmark/benchmark-codex-v030-275k.json):
+`gpt-6.3-astra (reasoning=xhigh · ChatGPT OAuth Layer 1)` · `arXiv:2612.27532` §4.2 Table 3 · Native `275K` (`258.4K` usable window) paired Stock vs `v0.3.2` runs (`LongDS-145` judged uniformly by **Kimi Code `K3.2 Flash` (`temp=1`)**; full structured JSON in [`docs/benchmark/benchmark-codex-v032-275k.json`](docs/benchmark/benchmark-codex-v032-275k.json)):
 
-- **Lowest resource cost across all 3 arms**: combined total input **`159.04M → 141.33M (−11.13%, −17.71M tokens; React-8 alone −25.66% / −24.61M)`**, combined uncached billed input **`1,621.3K → 1,443.1K (−10.99% vs Stock, −11.95% vs v0.2.2)`**, and end-to-end wall clock **`−29.0%` (`98.6 min` faster than Stock, `135.1 min` faster than `v0.2.2`)**.
-- **LongDS-145 #1 KV `99.13%` & active recall**: **`100/145`** vs Stock `101/145` (beating Stock on `food 28→30` and late `movies 20→23`, `−8.2%` uncached, `56.3 min` faster). On React-8, `v0.3.0` archived **28 outputs / 20 recalls (`71.4%` hit rate) / 1 checkpoint** and beat Stock by `+22.6pp` on `S4` and `+64.2pp` on `S6` (with single-run build variance on `S5/S7/S8`, transparently disclosed in the chart).
+- **Beats Stock on both accuracy tracks**: `React-8` continuous mean jumped **`78.11% → 98.59% (+20.48 pp)`** with **`3/8` strict `100%` solves (`S1/S2/S4`)** and every single stage **`≥ 95.24%`** (eliminating Stock's `S6 28.0% / S7 44.5%` drop-offs); `LongDS-145` rose **`101/145 → 106/145 (73.10%, +5 tasks)`**, winning 3 of 4 domains (`food 28→29`, `eq 18→20`, `movies 20→24`).
+- **63.0 min faster (`−18.5%`), lower uncached on both tracks, and `99.05%` KV hit**: combined wall clock fell `20,376s → 16,599s` (SWE `−20.1% / 28.6m faster`, LongDS `−17.4% / 34.3m faster`); combined uncached input fell **`1,621.3K → 1,529.1K (−5.7%`; SWE `−8.2%`, total input `−3.6%`)** with higher KV hit on both tracks (`99.05%` vs `98.98%`); L1 archived **`141` noisy outputs** (`147.9K` estimated tokens saved) with **`0` archive misses**.
 
-![Codex Live Compact v0.3.0 Native 275K Paper §4.2 Benchmark](docs/benchmark/charts/benchmark-codex-v030-astra-275k.png)
+![Codex Live Compact v0.3.2 Native 275K Paper §4.2 Benchmark](docs/benchmark/charts/benchmark-codex-v032-astra-275k.png)
 
 <details>
-<summary>Previous Release Benchmark Charts (v0.2.2 275K, v0.2.1 FE+BE 26 Tasks &amp; v0.2.1 Paper §4.1)</summary>
+<summary>Previous Release Benchmark Charts (v0.3.0 / v0.2.2 275K, v0.2.1 FE+BE 26 Tasks &amp; v0.2.1 Paper §4.1)</summary>
+
+### `v0.3.0` · GPT-6.3-Astra xhigh Native 275K Paper §4.2 ([`benchmark-codex-v030-275k.json`](docs/benchmark/benchmark-codex-v030-275k.json))
+
+- Combined total input `159.04M → 141.33M (−11.13%)`, uncached `−10.99%`, wall clock `−29.0%` (`98.6 min` faster); `LongDS-145` `100/145` (KV `99.13%`), `React-8` mean `67.43%` (28 archived / 20 recalls).
 
 ### `v0.2.2` · GPT-6.3-Astra xhigh Native 275K Paper §4.2 · 306 Turns
 
